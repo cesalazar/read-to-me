@@ -95,9 +95,13 @@ first. It is one page per user, updated with each new recording.
 - Long texts are recorded in parts of about four minutes. The first part is
   published as soon as it is ready, and the rest follow.
 - The page highlights each sentence, keeps your place in every recording,
-  plays the next part on its own, and changes playback speed from 0.75× to 2×.
-- Ask for any voice, or pick one in the page's "Another voice" panel and
-  paste the request it gives you into the chat to re-record.
+  plays the playlist in order, and changes playback speed from 0.75× to 2×.
+- Drag the playlist into any order, or mark recordings to skip; the order
+  follows you across devices.
+- Search the voices (by name, language or gender) and press **Record in …**:
+  Claude records another version and keeps both. Switching versions carries
+  on at the same sentence.
+- Download any recording as MP3.
 
 Comments, threads and dictation stay with the local player.
 

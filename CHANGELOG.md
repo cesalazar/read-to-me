@@ -16,6 +16,12 @@ adheres to [Semantic Versioning](https://semver.org/).
   current sentence, keeps headings and paragraphs, remembers each
   recording's position and the playback speed (0.75× to 2×), plays parts in
   order, and offers a request to re-record in another voice.
+- Recordings can have several versions (`library add --variant-of`): the
+  same narration in another voice or speed, switchable at the same sentence.
+- The library page has a playlist you reorder by dragging or with the arrow
+  keys, a skip toggle, a voice picker grouped by language with search, a
+  button that asks Claude for another version, and MP3 downloads. Order and
+  requests are kept in the page's database when it has one.
 - `rtt.py voices` lists voice ids.
 
 ## [0.1.0] - 2026-12-13

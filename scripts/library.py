@@ -10,6 +10,7 @@ a web page, or open index.html from a static server.
     rtt.py library split <narration.md> --out-dir <dir> [--max-chars N]
     rtt.py library add   <lib> <narration.md> --title T [--source S]
                          [--group G] [--voice V] [--speed X]
+    rtt.py library add   <lib> --variant-of <track-id> --voice V
     rtt.py library remove <lib> <track-id>
     rtt.py library list  <lib>
     rtt.py voices
@@ -234,6 +235,26 @@ def cmd_add(args):
     if not os.path.isfile(os.path.join(lib, "index.html")):
         _install_page(lib)
     data = load(lib)
+    root = None
+    if args.variant_of:
+        root = next((t for t in data["tracks"] if t["id"] == args.variant_of),
+                    None)
+        if root is None:
+            raise SystemExit(f"error: no track {args.variant_of!r}")
+        root = next((t for t in data["tracks"]
+                     if t["id"] == root.get("variantOf")), root)
+        args.title = args.title or root["title"]
+        args.source = args.source or root.get("source")
+        args.group = args.group or root.get("group")
+        args.kind = root.get("kind", args.kind)
+        if not args.narration:
+            fd, args.narration = tempfile.mkstemp(suffix=".md",
+                                                  prefix="rtt-narration-")
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(root["narration"])
+    if not args.narration or not args.title:
+        raise SystemExit("error: narration and --title are required "
+                         "(unless --variant-of names the track)")
     voice = args.voice or _config_value("voice") or "af_heart"
     if voice not in voices_catalog.VOICE_IDS:
         raise SystemExit(f"error: unknown voice {voice!r}; run `rtt.py voices`")
@@ -276,6 +297,8 @@ def cmd_add(args):
         "narration": narration,
     }
     track.update(_voice_info(voice))
+    if root is not None:
+        track["variantOf"] = root["id"]
     data["tracks"].append(track)
     save(lib, data)
     print(json.dumps({"id": tid, "audio": audio_rel,
@@ -288,7 +311,7 @@ def cmd_add(args):
 def cmd_remove(args):
     data = load(args.lib)
     keep = [t for t in data["tracks"]
-            if t["id"] != args.id and t.get("group") != args.id]
+            if args.id not in (t["id"], t.get("group"), t.get("variantOf"))]
     gone = [t for t in data["tracks"] if t not in keep]
     if not gone:
         raise SystemExit(f"error: no track or group {args.id!r}")
@@ -305,8 +328,9 @@ def cmd_remove(args):
 
 def cmd_list(args):
     for t in load(args.lib)["tracks"]:
+        mark = f"  (version of {t['variantOf']})" if t.get("variantOf") else ""
         print(f"{t['id']}  {t['duration']:7.1f}s  {t['voice']:<12} "
-              f"x{t['speed']:<4} {t['title']}")
+              f"x{t['speed']:<4} {t['title']}{mark}")
     return 0
 
 
@@ -338,8 +362,12 @@ def add_subparsers(sub):
 
     a = ls.add_parser("add", help="synthesize a narration into the library")
     a.add_argument("lib")
-    a.add_argument("narration")
-    a.add_argument("--title", required=True)
+    a.add_argument("narration", nargs="?",
+                   help="optional with --variant-of: reuses its narration")
+    a.add_argument("--title")
+    a.add_argument("--variant-of", metavar="TRACK_ID",
+                   help="record that track's narration again as another "
+                        "version (other voice or speed); both are kept")
     a.add_argument("--source", help="URL or file name the narration is from")
     a.add_argument("--kind", default="read",
                    choices=("read", "summary", "reply", "other"))

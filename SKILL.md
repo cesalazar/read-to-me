@@ -92,15 +92,24 @@ The library is one web page per user, titled **read-to-me library**, that plays 
    ```
    It synthesizes, trims, aligns, encodes MP3 and appends to `tracks.json`; its JSON output lists the files to publish. Synthesis runs about 1.5× realtime, so a four-minute part takes under three minutes.
 3. **Long texts in parts.** Run `library split <narration>.md --out-dir <dir>` (about four minutes each), then `library add` each part with the same `--group <short-id>` and titles ending ", part N". Publish after the first part, so the user can start listening, then republish after each later part. The page plays the parts in order.
-4. **Publish.** Publish the library folder as a page: `index.html`, `tracks.json`, and every file under `audio/`. On a republish, send only `index.html`, `tracks.json` and the new MP3s; the earlier audio stays. If the user's library already exists, update that one; never start a second library. The published page is the delivery: give a one-line summary, not the file list. If the user wants a file to download, send the MP3 itself as well (pages cannot start downloads).
+4. **Publish.** Publish the library folder as a page: `index.html`, `tracks.json`, and every file under `audio/`. On a republish, send only `index.html`, `tracks.json` and the new MP3s; the earlier audio stays. If the user's library already exists, update that one; never start a second library. The published page is the delivery: give a one-line summary, not the file list.
+5. **Page permissions.** When you create the library, declare these capabilities on it right after the first publish (an existing library keeps them): `{"comments": {}, "downloads": true, "db": {"rules": [{"path": "state", "read": "view", "write": "owner"}, {"path": "requests", "read": "view", "write": "owner"}]}}`. They let the page save requests for you, send them to a chat that can receive them, keep the playlist order across devices, and download MP3s. Without them the page still plays, and falls back to a request the user copies into the chat.
 
-### 4. Later requests
+### 4. Requests from the page
 
-- **Another voice.** The page's "Another voice" panel gives the user a request to paste, such as "Re-record 'Title' with the Emma voice (bf_emma)". Every track keeps its narration in `tracks.json`: write it to a file and `library add` it again with the new `--voice`, the same title and group. Keep the old recording unless the user says to replace it; to replace, `library remove` the old id first.
-- **Remove.** `python3 scripts/rtt.py library remove <lib> <track-or-group-id>` prints the paths to remove from the published page; republish with those paths removed.
-- `library list <lib>` shows ids, voices and durations.
+The page lets the user pick a voice and press **Record in …**. That keeps the current recording and asks for another version of it.
 
-Comments and threads are listen-mode features; in the library the user replies in the chat.
+- **Saved requests.** Each press writes a document to the library's database collection `requests`: `{track, title, voice, status: "pending", at}`. Every time you restore the library (step 3.1), and whenever the user asks you to record their requests, list that collection with your artifact database tools (for example a query where `status` is `pending`). For each one, run `python3 scripts/rtt.py library add <lib> --variant-of <track> --voice <voice>`; it reuses the narration stored in `tracks.json`, title and group included. Publish, then set that request's `status` to `done` and add `result` with the new track id. Tell the user in one line which versions you recorded.
+- **Sent from the page or pasted.** A request can also reach you as a comment on the page or a chat message starting "read-to-me: record …". It names the track id and voice id: handle it the same way, mark the matching saved request done if there is one, and answer the comment in its thread.
+- The page shows every version of a recording as a voice switch that continues at the same sentence, so never remove the old version unless the user asks. To replace one, `library remove <lib> <track-id>` first, then record.
+
+### 5. Other changes
+
+- **Playlist order and skips** are kept by the page, in its database document `state/playlist` (`order`, a list of track ids; `skip`; `pick`, the version chosen per recording). New recordings join the end of the list. If the user asks you to reorder, edit that document rather than the page.
+- **Remove.** `python3 scripts/rtt.py library remove <lib> <track-or-group-id>` removes a recording with all its versions (or a version by its own id) and prints the paths to remove from the published page; republish with those paths removed.
+- `library list <lib>` shows ids, voices, durations and which track each version belongs to.
+
+Comments on passages and dictation are listen-mode features; in the library the user talks to you in the chat.
 
 ## Project data
 
