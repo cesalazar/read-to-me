@@ -21,7 +21,7 @@ button:hover{background:var(--hover)}button:focus-visible,input:focus-visible,se
 <body>
 
 <style>
-.app{display:grid;grid-template-columns:minmax(0,1fr) 340px;max-width:1240px;margin:0 auto;min-height:100vh;padding-bottom:150px}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 340px;max-width:1240px;margin:0 auto;min-height:100vh;padding-bottom:var(--dockh,170px)}
 @media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}}
 header{padding:28px 24px 8px}
 h1{font-size:clamp(28px,5vw,44px);line-height:1.08;margin:0;color:var(--head);font-weight:700;letter-spacing:-.01em}
@@ -90,6 +90,7 @@ aside h2{font-size:15px;margin:0 0 10px;color:var(--muted);font-weight:600}
 .speed{display:flex;gap:4px;margin-inline-start:auto;flex-wrap:wrap}
 .speed button{padding:0 10px;font-variant-numeric:tabular-nums;font-size:14px}
 .speed button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media(max-width:600px){.dock{padding:8px 10px calc(8px + env(safe-area-inset-bottom))}.ctl{gap:6px}.ctl button{padding:0 10px}.ctl .play{min-width:80px}.speed{margin-inline-start:0;width:100%}.speed button{flex:1;padding:0 4px}.auto{font-size:13px}}
 .auto{font-size:14px;color:var(--muted);display:flex;align-items:center;gap:6px;min-height:44px}
 .auto input{width:18px;height:18px;accent-color:var(--accent)}
 </style>
@@ -192,7 +193,7 @@ function tick(){
  if (k !== lastCue && spans[k]){
   spans.forEach((s,j) => { s.classList.toggle('on', j===k); s.classList.toggle('done', j<k); });
   const r = spans[k].getBoundingClientRect();
-  if (r.top < 80 || r.bottom > innerHeight - 170) spans[k].scrollIntoView({block:'center', behavior:'smooth'});
+  if (r.top < 80 || r.bottom > innerHeight - dock.offsetHeight - 20) spans[k].scrollIntoView({block:'center', behavior:'smooth'});
   lastCue = k;
  }
  pos[t.id] = now;
@@ -251,6 +252,14 @@ addEventListener('hashchange', () => { const i = tracks.findIndex(t => '#' + t.i
 $('voice').innerHTML = VOICES.map(v => `<option value="${v[0]}">${esc(v[1])}: ${esc(v[2])}</option>`).join('');
 $('voice').value = store.get('voicePick', 'bf_emma');
 renderSpeed();
+// keep page content clear of the fixed controls, whatever height they wrap to
+const dock = document.querySelector('.dock');
+const dockRO = new ResizeObserver(() => {
+ const h = Math.ceil(dock.getBoundingClientRect().height) + 24;
+ document.documentElement.style.setProperty('--dockh', h + 'px');
+ document.documentElement.style.scrollPaddingBottom = h + 'px';
+});
+dockRO.observe(dock);
 
 fetch('tracks.json?v=' + Date.now(), {cache:'no-store'})
  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
