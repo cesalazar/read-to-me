@@ -7,7 +7,8 @@ Comment on any passage and your agent answers in the thread. The voice and the
 optional dictation run on your own computer.
 
 - Works with any agent that supports skills: Claude Code, Cursor, Codex CLI,
-  omp and others.
+  omp and others, and in claude.ai chats (see [Use it in
+  claude.ai](#use-it-in-claudeai)).
 - Version 0.1.0. Tested on Linux. macOS and Windows are experimental: reports
   are welcome.
 
@@ -39,6 +40,9 @@ git clone https://github.com/cesalazar/read-to-me.git ~/.claude/skills/read-to-m
 
 You need Python 3.9 or newer, a web browser, and about 600 MB of free disk
 (1.1 GB with dictation).
+
+To use it in claude.ai chats instead, see [Use it in
+claude.ai](#use-it-in-claudeai).
 
 ## First use
 
@@ -83,27 +87,72 @@ player you can:
 Everything the player does is described in
 [references/player.md](references/player.md).
 
-## In a cloud chat
+## Use it in claude.ai
 
-When your agent runs remotely (claude.ai, Claude Code on the web), your
-browser cannot reach a player on 127.0.0.1. The agent then uses **library
-mode**: it records each narration as MP3 and publishes a page, the
-**read-to-me library**, that plays every recording made for you, newest
-first. It is one page per user, updated with each new recording.
+In a claude.ai chat the agent runs on a computer in the cloud, so your
+browser cannot reach a player on 127.0.0.1. read-to-me then uses **library
+mode**: it records each narration as MP3 and publishes a page in your
+account, the **read-to-me library**, which plays everything it has recorded
+for you. Nothing to install on your computer; it works on any plan that has
+skills, phone included.
 
-- Upload a file or paste a URL, and ask for it read in full or summarized.
-- Long texts are recorded in parts of about four minutes. The first part is
-  published as soon as it is ready, and the rest follow.
-- The page highlights each sentence, keeps your place in every recording,
-  plays the playlist in order, and changes playback speed from 0.75× to 2×.
-- Drag the playlist into any order, or mark recordings to skip; the order
-  follows you across devices.
-- Search the voices (by name, language or gender) and press **Record in …**:
-  Claude records another version and keeps both. Switching versions carries
-  on at the same sentence.
-- Download any recording as MP3.
+### Set up once
 
-Comments, threads and dictation stay with the local player.
+1. **Download the skill**:
+   [read-to-me.zip](https://github.com/cesalazar/read-to-me/releases/latest/download/read-to-me.zip)
+   from the latest release. Keep it zipped. (Building it from a clone:
+   `sh tools/package-skill.sh`.)
+2. **Allow code and downloads.** In claude.ai, open **Settings >
+   Capabilities**. Turn on **Code execution and file creation** (or **Create
+   and edit files**) and **Use the internet while making files**. Under
+   **Allowed websites**, **Standard download sites only** is enough for the
+   Python packages. If the first recording stops while downloading the voice,
+   add `release-assets.githubusercontent.com` under **Add a website**, where
+   GitHub serves the voice files from.
+3. **Upload it.** Go to **Customize > Skills**, click **+**, then **Create
+   skill > Upload a skill**, and pick the zip. (In the newer layout:
+   **Plugins > Add > Upload plugin**.) Make sure the skill is switched on.
+
+### Everyday use
+
+Keep one chat for listening, named for example "Read to me", and come back
+to it whenever you want something read. In that chat:
+
+- Paste a link: *"Read this to me: https://example.com/some-article"*.
+  It reads the article itself, without menus, banners or comments.
+- Attach a file (PDF, Word, Markdown, text): *"Summarize this and read it to
+  me"*, or *"Read all of it"*.
+- Choose the voice or speed in words: *"in a British voice"*, *"a male
+  Spanish voice"*, *"a bit faster"*. Ask it to remember your usual voice if
+  your account has memory on.
+- Type `/read-to-me` before a request to make sure the skill is used.
+
+Each new chat session installs the voice first, which takes under a minute.
+Recording runs about one and a half times faster than real time: a
+ten-minute article takes about seven minutes, and long texts are recorded in
+parts of about four minutes, so the first part is ready to play after about
+three. The library page appears in the chat; it stays in your artifacts, so
+you can also open it on its own, on any device.
+
+### The library page
+
+- Every recording, in one playlist. Drag ⠿ to reorder it, or focus the handle
+  and use the arrow keys; **Skip** leaves an item out when playing through.
+  The order follows you across devices.
+- The current sentence is highlighted; click any sentence to jump to it.
+  **Autoscroll** follows the reading, **Autoplay** goes on to the next item,
+  and playback speed goes from 0.75× to 2×. Each recording remembers where
+  you stopped.
+- **Another voice**: search the voices by name, language or gender, then
+  press **Record in …**. The request goes to Claude in your chat when it can,
+  and is saved on the page otherwise, for the next time you use read-to-me.
+  Both versions stay, and switching between them carries on at the same
+  sentence.
+- **Download MP3** saves the recording you are listening to.
+
+Comments on passages, replies read aloud and dictation are only in the
+local player. Recordings live in your claude.ai account, in the library
+page; your documents are fetched and read by Claude as part of the chat.
 
 ## Keep an audio file
 

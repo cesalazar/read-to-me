@@ -23,6 +23,9 @@ adheres to [Semantic Versioning](https://semver.org/).
   button that asks Claude for another version, and MP3 downloads. Order and
   requests are kept in the page's database when it has one.
 - `rtt.py voices` lists voice ids.
+- `tools/package-skill.sh` builds `read-to-me.zip` for upload-based
+  installs, and a workflow attaches it to every published release.
+- README: how to install and use read-to-me in claude.ai chats.
 
 ## [0.1.0] - 2026-12-13
 

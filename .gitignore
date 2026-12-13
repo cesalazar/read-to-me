@@ -11,3 +11,4 @@ test-results/
 .read-to-me/
 .agents/worktrees/
 .planning/
+dist/

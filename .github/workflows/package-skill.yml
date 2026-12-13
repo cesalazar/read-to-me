@@ -1,0 +1,30 @@
+name: Package skill
+
+# Attach read-to-me.zip to every published release, so the README can link
+# to releases/latest/download/read-to-me.zip for upload-based installs.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the zip
+        run: sh tools/package-skill.sh dist/read-to-me.zip
+      - name: Attach it to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/read-to-me.zip --clobber
+      - name: Keep it as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: read-to-me
+          path: dist/read-to-me.zip
