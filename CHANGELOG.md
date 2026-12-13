@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Library mode for agents that run remotely, where the user's browser cannot
+  reach 127.0.0.1: recordings are saved as MP3 in a folder with a static
+  player page (`rtt.py library init|add|split|remove|list`), which the agent
+  publishes and updates as one page per user.
+- The library page plays every recording newest first, highlights the
+  current sentence, keeps headings and paragraphs, remembers each
+  recording's position and the playback speed (0.75× to 2×), plays parts in
+  order, and offers a request to re-record in another voice.
+- `rtt.py voices` lists voice ids.
+
 ## [0.1.0] - 2026-12-13
 
 First public release.

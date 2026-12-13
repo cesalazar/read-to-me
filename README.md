@@ -83,6 +83,24 @@ player you can:
 Everything the player does is described in
 [references/player.md](references/player.md).
 
+## In a cloud chat
+
+When your agent runs remotely (claude.ai, Claude Code on the web), your
+browser cannot reach a player on 127.0.0.1. The agent then uses **library
+mode**: it records each narration as MP3 and publishes a page, the
+**read-to-me library**, that plays every recording made for you, newest
+first. It is one page per user, updated with each new recording.
+
+- Upload a file or paste a URL, and ask for it read in full or summarized.
+- Long texts are recorded in parts of about four minutes. The first part is
+  published as soon as it is ready, and the rest follow.
+- The page highlights each sentence, keeps your place in every recording,
+  plays the next part on its own, and changes playback speed from 0.75× to 2×.
+- Ask for any voice, or pick one in the page's "Another voice" panel and
+  paste the request it gives you into the chat to re-record.
+
+Comments, threads and dictation stay with the local player.
+
 ## Keep an audio file
 
 "Make an audio version and keep it" produces a WAV file with subtitles instead
