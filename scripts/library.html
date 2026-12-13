@@ -25,6 +25,8 @@ h2{font-size:15px;margin:0 0 10px;color:var(--muted);font-weight:600}
 <style>
 .app{display:grid;grid-template-columns:minmax(0,1fr) 360px;max-width:1240px;margin:0 auto;min-height:100vh;padding-bottom:var(--dockh,170px)}
 @media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}}
+/* wide: the sidebar sticks to the controls, so keep the space for them inside main, not below both columns */
+@media(min-width:901px){.app{padding-bottom:0}main{padding-bottom:var(--dockh,170px)}}
 header{padding:28px 24px 8px}
 h1{font-size:clamp(28px,5vw,44px);line-height:1.08;margin:0;color:var(--head);font-weight:700;letter-spacing:-.01em}
 .meta{color:var(--muted);font-size:14px;margin-top:10px;display:flex;flex-wrap:wrap;gap:6px 14px}
