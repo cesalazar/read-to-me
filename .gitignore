@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.DS_Store
+node_modules/
+tests/.fixture-session/
+tests/.fixture-doc.md
+tests/.fixture-config.json
+playwright-report/
+test-results/
+.pnpm-store/
+.read-to-me/
+.agents/worktrees/
+.planning/
