@@ -57,6 +57,7 @@ h1{font-size:clamp(28px,5vw,44px);line-height:1.08;margin:0;color:var(--head);fo
 
 <style>
 aside{border-left:1px solid var(--line);padding:24px 14px;background:var(--panel)}
+@media(min-width:901px){aside{position:sticky;top:0;align-self:start;height:calc(100vh - var(--dockh,170px) + 24px);overflow-y:auto;overscroll-behavior:contain}}
 @media(max-width:900px){aside{border-left:0;border-top:1px solid var(--line)}}
 .qhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .qhead small{color:var(--muted);font-size:13px}
@@ -132,7 +133,8 @@ aside{border-left:1px solid var(--line);padding:24px 14px;background:var(--panel
    <button id="play" class="play" type="button">Play</button>
    <button id="fwd" type="button" aria-label="Forward 10 seconds">+10s</button>
    <button id="next" type="button" aria-label="Next in playlist">⏭</button>
-   <label class="auto"><input id="autonext" type="checkbox" checked> Play next</label>
+   <label class="auto"><input id="autonext" type="checkbox" checked> Autoplay</label>
+   <label class="auto"><input id="autoscroll" type="checkbox" checked> Autoscroll</label>
    <div class="speed" id="speed" role="group" aria-label="Playback speed"></div>
   </div>
  </div>
@@ -323,7 +325,7 @@ function tick(){
  if (k !== lastCue && spans[k]){
   spans.forEach((s,j) => { s.classList.toggle('on', j===k); s.classList.toggle('done', j<k); });
   const r = spans[k].getBoundingClientRect();
-  if (r.top < 80 || r.bottom > innerHeight - dock.offsetHeight - 20) spans[k].scrollIntoView({block:'center', behavior:'smooth'});
+  if ($('autoscroll').checked && (r.top < 80 || r.bottom > innerHeight - dock.offsetHeight - 20)) spans[k].scrollIntoView({block:'center', behavior:'smooth'});
   lastCue = k;
  }
  pos[t.id] = now;
@@ -361,6 +363,8 @@ $('speed').addEventListener('click', e => { const b = e.target.closest('[data-s]
 $('text').addEventListener('click', e => { const s = e.target.closest('[data-k]'); const t = byId[cur]; if (s && t){ audio.currentTime = t.cues[+s.dataset.k][0] + 0.01; if (audio.paused) audio.play().catch(() => {}); } });
 $('autonext').checked = local.get('autonext', true);
 $('autonext').addEventListener('change', e => local.set('autonext', e.target.checked));
+$('autoscroll').checked = local.get('autoscroll', true);
+$('autoscroll').addEventListener('change', e => local.set('autoscroll', e.target.checked));
 document.addEventListener('keydown', e => {
  if (e.target.closest('input,textarea,[role=listbox],.grip')) return;
  if (e.key === ' '){ e.preventDefault(); toggle(); }
