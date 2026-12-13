@@ -19,8 +19,14 @@ npx skills add cesalazar/read-to-me
 ```
 
 Or just ask your agent: *"Install the read-to-me skill from
-github.com/cesalazar/read-to-me"*. Agents installing on a user's behalf should
-run it without prompts, naming their own agent id:
+github.com/cesalazar/read-to-me"*.
+
+**Agents installing on a user's behalf:** if you have no skills folder on the
+user's machine (a cloud chat such as claude.ai), clone this repository over
+HTTPS, run `sh tools/package-skill.sh dist/read-to-me.skill`, and send that
+file to the user so they can save it as a skill. Install nothing else: the
+voice is set up the first time they ask for something to be read.
+Otherwise run the installer without prompts, naming your own agent id:
 
 ```sh
 npx skills add cesalazar/read-to-me -g -y -a claude-code   # or cursor, codex, ...
@@ -96,22 +102,32 @@ account, the **read-to-me library**, which plays everything it has recorded
 for you. Nothing to install on your computer; it works on any plan that has
 skills, phone included.
 
-### Set up once
+### Install
 
-1. **Download the skill**:
-   [read-to-me.zip](https://github.com/cesalazar/read-to-me/releases/latest/download/read-to-me.zip)
-   from the latest release. Keep it zipped. (Building it from a clone:
-   `sh tools/package-skill.sh`.)
-2. **Allow code and downloads.** In claude.ai, open **Settings >
-   Capabilities**. Turn on **Code execution and file creation** (or **Create
-   and edit files**) and **Use the internet while making files**. Under
-   **Allowed websites**, **Standard download sites only** is enough for the
-   Python packages. If the first recording stops while downloading the voice,
-   add `release-assets.githubusercontent.com` under **Add a website**, where
-   GitHub serves the voice files from.
-3. **Upload it.** Go to **Customize > Skills**, click **+**, then **Create
-   skill > Upload a skill**, and pick the zip. (In the newer layout:
-   **Plugins > Add > Upload plugin**.) Make sure the skill is switched on.
+Paste this into any claude.ai chat:
+
+> Install the skill from https://github.com/cesalazar/read-to-me
+
+Claude fetches the repository and hands you a **read-to-me.skill** file.
+Save it as a skill from the file's card, and you are done. On individual
+plans, code execution and internet access for it are on by default.
+
+<details>
+<summary>If that does not work</summary>
+
+- **Claude cannot fetch the repository or run code.** Open **Settings >
+  Capabilities** and turn on **Code execution and file creation** (or
+  **Create and edit files**) and **Use the internet while making files**.
+- **The first recording stops while downloading the voice.** The voice comes
+  from GitHub's file host: under **Allowed websites**, add
+  `release-assets.githubusercontent.com`.
+- **Install by hand.** Download
+  [read-to-me.zip](https://github.com/cesalazar/read-to-me/releases/latest/download/read-to-me.zip)
+  from the latest release, then go to **Customize > Skills**, click **+**,
+  **Create skill > Upload a skill**, and pick the zip (newer layout:
+  **Plugins > Add > Upload plugin**).
+
+</details>
 
 ### Everyday use
 
