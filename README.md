@@ -153,8 +153,9 @@ you can also open it on its own, on any device.
 ### The library page
 
 - Every recording, in one playlist. Drag ⠿ to reorder it, or focus the handle
-  and use the arrow keys; **Skip** leaves an item out when playing through.
-  The order follows you across devices.
+  and use the arrow keys; untick the box under the handle to skip an item
+  when playing through. The order follows you across devices.
+- The Voice section folds away when you don't need it.
 - The current sentence is highlighted; click any sentence to jump to it.
   **Autoscroll** follows the reading, **Autoplay** goes on to the next item,
   and playback speed goes from 0.75× to 2×. Each recording remembers where

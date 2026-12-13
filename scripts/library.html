@@ -64,7 +64,7 @@ aside{border-left:1px solid var(--line);padding:24px 14px;background:var(--panel
 .qhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .qhead small{color:var(--muted);font-size:13px}
 .list{display:flex;flex-direction:column;gap:2px;margin:0 0 28px;padding:0;list-style:none}
-.item{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:0 6px;border-radius:8px;padding:4px 4px 4px 0;background:var(--panel)}
+.item{display:grid;grid-template-columns:36px minmax(0,1fr);align-items:start;gap:0 6px;border-radius:8px;padding:4px 4px 4px 0;background:var(--panel)}
 .item.on{background:var(--now)}
 .item.skip .pick b,.item.skip .pick small{opacity:.45}
 .item.skip .pick b{text-decoration:line-through}
@@ -77,8 +77,9 @@ aside{border-left:1px solid var(--line);padding:24px 14px;background:var(--panel
 .pick small{grid-column:1/-1;color:var(--muted);font-size:13px}
 .pick .bar{grid-column:1/-1;height:3px;background:var(--line);border-radius:2px;overflow:hidden;margin-top:4px}
 .pick .bar i{display:block;height:100%;background:var(--accent)}
-.sk{min-height:36px;padding:0 10px;font-size:13px;color:var(--muted)}
-.sk[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+.lead{display:flex;flex-direction:column;align-items:center}
+.sk{display:grid;place-items:center;width:36px;height:36px;cursor:pointer}
+.sk input{width:18px;height:18px;margin:0;accent-color:var(--accent);cursor:pointer}
 </style>
 <aside>
  <div class="qhead"><h2>Playlist</h2><small>Drag ⠿ to reorder</small></div>
@@ -97,9 +98,16 @@ aside{border-left:1px solid var(--line);padding:24px 14px;background:var(--panel
 .act .go{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
 .act .go:hover{background:var(--accent);filter:brightness(1.08)}
 .note{font-size:14px;color:var(--muted);margin:0}
+.vsec summary{display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;margin:0 0 10px;border-radius:6px}
+.vsec summary::-webkit-details-marker{display:none}
+.vsec summary h2{margin:0}
+.vsec summary::after{content:"▾";color:var(--muted);font-size:13px;transition:transform .2s}
+.vsec:not([open]) summary::after{transform:rotate(-90deg)}
+.vsec:not([open]) summary{margin:0}
+.vsec summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ask{padding:10px 12px;border:1px dashed var(--line);border-radius:8px;font-size:14px}
 </style>
- <h2>Voice</h2>
+ <details class="vsec" open><summary><h2>Voice</h2></summary>
  <input id="vq" class="vq" type="search" placeholder="Search voices, e.g. British, male, Xia" autocomplete="off" aria-controls="vl" aria-label="Search voices">
  <div id="vl" class="vl" role="listbox" aria-label="Voices"></div>
  <div class="act">
@@ -108,6 +116,7 @@ aside{border-left:1px solid var(--line);padding:24px 14px;background:var(--panel
   <div id="ask" class="ask" hidden></div>
   <button id="copy" type="button" hidden>Copy request</button>
  </div>
+ </details>
 </aside>
 </div>
 
@@ -213,9 +222,8 @@ function renderList(){
   const req = (requests[r]||[]).filter(x => x.status !== 'done').map(x => voiceOf(x.voice)[1]);
   const sub = [vs.map(v => esc(v.voiceName||v.voice)).join(' · '), esc(t.kind||'read'), req.length ? 'requested: ' + req.map(esc).join(', ') : ''].filter(Boolean).join(' · ');
   return `<li class="item${r===curRoot?' on':''}${isSkip(r)?' skip':''}" data-r="${esc(r)}">
-   <button type="button" class="grip" aria-label="Move ${esc(t.title)}: drag, or use the up and down arrow keys">⠿</button>
-   <button type="button" class="pick"><b>${esc(t.title)}</b><span class="d">${fmt(t.duration)}</span><small>${sub}</small><span class="bar"><i style="width:${p.toFixed(1)}%"></i></span></button>
-   <button type="button" class="sk" aria-pressed="${isSkip(r)}" title="Skip when playing through">${isSkip(r)?'Skipped':'Skip'}</button></li>`;
+   <span class="lead"><button type="button" class="grip" aria-label="Move ${esc(t.title)}: drag, or use the up and down arrow keys">⠿</button><label class="sk" title="Untick to skip when playing through"><input type="checkbox"${isSkip(r)?'':' checked'} aria-label="Play ${esc(t.title)} when playing through"></label></span>
+   <button type="button" class="pick"><b>${esc(t.title)}</b><span class="d">${fmt(t.duration)}</span><small>${sub}</small><span class="bar"><i style="width:${p.toFixed(1)}%"></i></span></button></li>`;
  }).join('') || '<li class="note">No recordings yet.</li>';
 }
 
@@ -262,6 +270,7 @@ $('list').addEventListener('click', e => {
  const li = e.target.closest('.item'); if (!li) return;
  const r = li.dataset.r;
  if (e.target.closest('.sk')){
+  if (!e.target.matches('.sk input')) return;
   state.skip = isSkip(r) ? state.skip.filter(x => x !== r) : [...state.skip, r];
   persist(); renderList(); return;
  }
@@ -367,6 +376,9 @@ $('autonext').checked = local.get('autonext', true);
 $('autonext').addEventListener('change', e => local.set('autonext', e.target.checked));
 $('autoscroll').checked = local.get('autoscroll', true);
 $('autoscroll').addEventListener('change', e => local.set('autoscroll', e.target.checked));
+const vsec = document.querySelector('.vsec');
+vsec.open = local.get('voiceOpen', true);
+vsec.addEventListener('toggle', () => local.set('voiceOpen', vsec.open));
 document.addEventListener('keydown', e => {
  if (e.target.closest('input,textarea,[role=listbox],.grip')) return;
  if (e.key === ' '){ e.preventDefault(); toggle(); }
