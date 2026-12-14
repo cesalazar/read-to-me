@@ -4,6 +4,44 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+## [0.2.0] - 2026-12-14
+
+### Added
+
+- Library mode for agents that run remotely, where the user's browser cannot
+  reach 127.0.0.1: recordings are saved as MP3 in a folder with a static
+  player page (`rtt.py library init|add|split|remove|list`), which the agent
+  publishes and updates as one page per user.
+- The library page plays every recording newest first, highlights the
+  current sentence, keeps headings and paragraphs, remembers each
+  recording's position and the playback speed (0.75× to 2×), plays parts in
+  order, and offers a request to re-record in another voice.
+- Recordings can have several versions (`library add --variant-of`): the
+  same narration in another voice or speed, switchable at the same sentence.
+- The library page has a playlist you reorder by dragging or with the arrow
+  keys, a skip toggle, a voice picker grouped by language with search, a
+  button that asks Claude for another version, and MP3 downloads. Order and
+  requests are kept in the page's database when it has one.
+- The library page has an Autoscroll checkbox, remembered per browser, that
+  stops the page from following the current sentence; "Play next" is now
+  "Autoplay".
+- The voice picker folds away and remembers whether you left it open, and
+  each playlist row has a checkbox to play or skip it, replacing the Skip
+  button.
+- `rtt.py voices` lists voice ids.
+- `tools/package-skill.sh` builds `read-to-me.zip` for upload-based
+  installs, and a workflow attaches it to every published release.
+- README: how to install and use read-to-me in claude.ai chats, starting
+  from pasting the repository link into a chat.
+
+### Changed
+
+- On wide screens the library sidebar is pinned above the controls and
+  scrolls on its own, without a gap above the controls at the end of the
+  page.
+
 ## [0.1.0] - 2026-12-13
 
 First public release.

@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>read-to-me library</title>
+<meta name="claude:search" content="An audio library player for documents and web pages read aloud by a local text-to-speech voice. Arrange the playlist by dragging, skip items, switch between voice versions of a recording, and follow the transcript as each sentence is highlighted. Searchable voice picker grouped by language, like a podcast app crossed with an e-reader.">
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#f7f5f0,#111);--ink:light-dark(#2a2d31,#ddd);--muted:light-dark(#6b7480,#8b98a5);
+ --panel:light-dark(#fff,#1a2029);--line:light-dark(#ddd6c8,#2a3340);--hover:light-dark(#e9e4d8,#232c37);
+ --now:light-dark(#f0d8d4,#43302f);--accent:light-dark(#c2383f,#e5484d);--head:light-dark(#23272c,#f2f4f6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{background:var(--hover)}button:disabled{opacity:.55;cursor:default}
+button:focus-visible,input:focus-visible,[role=option]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h2{font-size:15px;margin:0 0 10px;color:var(--muted);font-weight:600}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.app{display:grid;grid-template-columns:minmax(0,1fr) 360px;max-width:1240px;margin:0 auto;min-height:100vh;padding-bottom:var(--dockh,170px)}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}}
+/* wide: the sidebar sticks to the controls, so keep the space for them inside main, not below both columns */
+@media(min-width:901px){.app{padding-bottom:0}main{padding-bottom:var(--dockh,170px)}}
+header{padding:28px 24px 8px}
+h1{font-size:clamp(28px,5vw,44px);line-height:1.08;margin:0;color:var(--head);font-weight:700;letter-spacing:-.01em}
+.meta{color:var(--muted);font-size:14px;margin-top:10px;display:flex;flex-wrap:wrap;gap:6px 14px}
+.meta a{color:inherit}
+.vers{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:14px}
+.vers span{font-size:14px;color:var(--muted);margin-inline-end:4px}
+.vers button{min-height:36px;padding:0 12px;font-size:14px;border-radius:18px}
+.vers button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.vers .dl{margin-inline-start:auto;border-radius:8px}
+</style>
+<div class="app">
+<main>
+ <header>
+  <h1 id="title">Loading your recordings…</h1>
+  <div class="meta" id="meta"></div>
+  <div class="vers" id="vers"></div>
+ </header>
+
+<style>
+.text{padding:8px 24px 40px;font-size:19px;line-height:1.75;max-width:760px}
+.text p{margin:0 0 1em}.text h3{font-size:22px;line-height:1.3;margin:1.4em 0 .4em;color:var(--head)}
+.text span{border-radius:4px;padding:1px 2px;cursor:pointer;transition:background .2s}
+.text span:hover{background:var(--hover)}
+.text span.on{background:var(--now);color:var(--head)}
+.text span.done{color:var(--muted)}
+.empty{color:var(--muted);font-size:17px;padding:8px 24px;max-width:640px}
+</style>
+ <div class="text" id="text"></div>
+</main>
+
+<style>
+aside{border-left:1px solid var(--line);padding:24px 14px;background:var(--panel)}
+@media(min-width:901px){aside{position:sticky;top:0;align-self:start;height:calc(100vh - var(--dockh,170px) + 24px);overflow-y:auto;overscroll-behavior:contain}}
+@media(max-width:900px){aside{border-left:0;border-top:1px solid var(--line)}}
+.qhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.qhead small{color:var(--muted);font-size:13px}
+.list{display:flex;flex-direction:column;gap:2px;margin:0 0 28px;padding:0;list-style:none}
+.item{display:grid;grid-template-columns:36px minmax(0,1fr);align-items:start;gap:0 6px;border-radius:8px;padding:4px 4px 4px 0;background:var(--panel)}
+.item.on{background:var(--now)}
+.item.skip .pick b,.item.skip .pick small{opacity:.45}
+.item.skip .pick b{text-decoration:line-through}
+.item.drag{box-shadow:0 6px 20px rgb(0 0 0/.25);position:relative;z-index:2}
+.grip{border:0;min-height:44px;width:36px;padding:0;cursor:grab;touch-action:none;color:var(--muted);font-size:18px;line-height:1}
+.grip:active{cursor:grabbing}
+.pick{border:0;text-align:start;padding:8px 6px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;height:auto}
+.pick b{font-weight:600;overflow-wrap:anywhere}
+.pick .d{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.pick small{grid-column:1/-1;color:var(--muted);font-size:13px}
+.pick .bar{grid-column:1/-1;height:3px;background:var(--line);border-radius:2px;overflow:hidden;margin-top:4px}
+.pick .bar i{display:block;height:100%;background:var(--accent)}
+.lead{display:flex;flex-direction:column;align-items:center}
+.sk{display:grid;place-items:center;width:36px;height:36px;cursor:pointer}
+.sk input{width:18px;height:18px;margin:0;accent-color:var(--accent);cursor:pointer}
+</style>
+<aside>
+ <div class="qhead"><h2>Playlist</h2><small>Drag ⠿ to reorder</small></div>
+ <ol class="list" id="list"></ol>
+
+<style>
+.vq{width:100%;min-height:44px;font-size:16px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:0 12px}
+.vl{max-height:300px;overflow-y:auto;border:1px solid var(--line);border-radius:8px;margin-top:8px;background:var(--bg)}
+.vl h4{margin:0;padding:8px 12px 4px;font-size:12px;font-weight:600;color:var(--muted);position:sticky;top:0;background:var(--bg)}
+.vl [role=option]{display:flex;justify-content:space-between;gap:8px;padding:9px 12px;min-height:40px;cursor:pointer;align-items:center}
+.vl [role=option]:hover{background:var(--hover)}
+.vl [role=option][aria-selected=true]{background:var(--now);color:var(--head);font-weight:600}
+.vl small{color:var(--muted);font-weight:400;font-size:13px}
+.vl .none{padding:12px;color:var(--muted);font-size:14px}
+.act{display:grid;gap:8px;margin-top:10px}
+.act .go{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.act .go:hover{background:var(--accent);filter:brightness(1.08)}
+.note{font-size:14px;color:var(--muted);margin:0}
+.vsec summary{display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;margin:0 0 10px;border-radius:6px}
+.vsec summary::-webkit-details-marker{display:none}
+.vsec summary h2{margin:0}
+.vsec summary::after{content:"▾";color:var(--muted);font-size:13px;transition:transform .2s}
+.vsec:not([open]) summary::after{transform:rotate(-90deg)}
+.vsec:not([open]) summary{margin:0}
+.vsec summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ask{padding:10px 12px;border:1px dashed var(--line);border-radius:8px;font-size:14px}
+</style>
+ <details class="vsec" open><summary><h2>Voice</h2></summary>
+ <input id="vq" class="vq" type="search" placeholder="Search voices, e.g. British, male, Xia" autocomplete="off" aria-controls="vl" aria-label="Search voices">
+ <div id="vl" class="vl" role="listbox" aria-label="Voices"></div>
+ <div class="act">
+  <button id="vgo" class="go" type="button">Record in this voice</button>
+  <p id="vnote" class="note"></p>
+  <div id="ask" class="ask" hidden></div>
+  <button id="copy" type="button" hidden>Copy request</button>
+ </div>
+ </details>
+</aside>
+</div>
+
+<style>
+.dock{position:fixed;inset:auto 0 0 0;background:var(--panel);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom));z-index:5}
+.dock .in{max-width:1240px;margin:0 auto;display:grid;gap:8px}
+.seek{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.seek input{width:100%;accent-color:var(--accent);height:24px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ctl .play{background:var(--accent);color:#fff;border-color:var(--accent);min-width:96px;font-weight:600}
+.ctl .play:hover{filter:brightness(1.08);background:var(--accent)}
+.speed{display:flex;gap:4px;margin-inline-start:auto;flex-wrap:wrap}
+.speed button{padding:0 10px;font-variant-numeric:tabular-nums;font-size:14px}
+.speed button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.auto{font-size:14px;color:var(--muted);display:flex;align-items:center;gap:6px;min-height:44px}
+.auto input{width:18px;height:18px;accent-color:var(--accent)}
+@media(max-width:600px){.dock{padding:8px 10px calc(8px + env(safe-area-inset-bottom))}.ctl{gap:6px}.ctl button{padding:0 10px}.ctl .play{min-width:80px}.speed{margin-inline-start:0;width:100%}.speed button{flex:1;padding:0 4px}.auto{font-size:13px}}
+</style>
+<div class="dock">
+ <div class="in">
+  <div class="seek"><span id="cur">0:00</span><input id="pos" type="range" min="0" max="1" step="0.1" value="0" aria-label="Position"><span id="dur">0:00</span></div>
+  <div class="ctl">
+   <button id="prev" type="button" aria-label="Previous in playlist">⏮</button>
+   <button id="back" type="button" aria-label="Back 10 seconds">−10s</button>
+   <button id="play" class="play" type="button">Play</button>
+   <button id="fwd" type="button" aria-label="Forward 10 seconds">+10s</button>
+   <button id="next" type="button" aria-label="Next in playlist">⏭</button>
+   <label class="auto"><input id="autonext" type="checkbox" checked> Autoplay</label>
+   <label class="auto"><input id="autoscroll" type="checkbox" checked> Autoscroll</label>
+   <div class="speed" id="speed" role="group" aria-label="Playback speed"></div>
+  </div>
+ </div>
+</div>
+<audio id="audio" preload="metadata"></audio>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const audio = $('audio');
+const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
+const LANGS = [['en-us','American English'],['en-gb','British English'],['es','Spanish'],['fr-fr','French'],['hi','Hindi'],['it','Italian'],['pt','Portuguese'],['cmn','Mandarin']];
+const VOICES = [
+ ['af_heart','Heart','Female','en-us'],['af_bella','Bella','Female','en-us'],['af_nicole','Nicole','Female','en-us'],
+ ['af_aoede','Aoede','Female','en-us'],['af_kore','Kore','Female','en-us'],['af_sarah','Sarah','Female','en-us'],
+ ['am_michael','Michael','Male','en-us'],['am_fenrir','Fenrir','Male','en-us'],['am_puck','Puck','Male','en-us'],
+ ['bf_emma','Emma','Female','en-gb'],['bm_george','George','Male','en-gb'],['bm_fable','Fable','Male','en-gb'],
+ ['ef_dora','Dora','Female','es'],['em_alex','Alex','Male','es'],['ff_siwis','Siwis','Female','fr-fr'],
+ ['hf_alpha','Alpha','Female','hi'],['hm_omega','Omega','Male','hi'],['if_sara','Sara','Female','it'],
+ ['im_nicola','Nicola','Male','it'],['pf_dora','Dora','Female','pt'],['pm_alex','Alex','Male','pt'],
+ ['zf_xiaoxiao','Xiaoxiao','Female','cmn'],['zf_xiaoni','Xiaoni','Female','cmn'],['zm_yunxi','Yunxi','Male','cmn'],['zm_yunyang','Yunyang','Male','cmn']];
+const langName = c => (LANGS.find(l => l[0] === c) || [c, c])[1];
+const voiceOf = id => VOICES.find(v => v[0] === id) || [id, id, '', 'en-us'];
+
+const local = {
+ get(k, d){ try{ const v = localStorage.getItem('rtt:'+k); return v === null ? d : JSON.parse(v); }catch(e){ return d; } },
+ set(k, v){ try{ localStorage.setItem('rtt:'+k, JSON.stringify(v)); }catch(e){} }
+};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = s => { s = Math.max(0, Math.floor(s||0)); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = String(s%60).padStart(2,'0'); return h ? `${h}:${String(m).padStart(2,'0')}:${x}` : `${m}:${x}`; };
+
+// ---- data
+let tracks = [], byId = {};
+let state = Object.assign({order:[], skip:[], pick:{}}, local.get('state', {}));
+let pos = local.get('pos', {});
+let rate = local.get('rate', 1);
+let requests = {};               // rootId -> [{voice,status}]
+let curRoot = null, cur = null;  // ids
+let spans = [], lastCue = -1;
+let db = null, comments = null, downloads = null, sendable = 'off';
+let voicePick = local.get('voicePick', 'bf_emma');
+
+const roots = () => tracks.filter(t => !t.variantOf);
+const versions = r => tracks.filter(t => t.id === r || t.variantOf === r);
+function queue(){
+ const seen = new Set(), out = [];
+ state.order.forEach(id => { if (byId[id] && !byId[id].variantOf && !seen.has(id)){ seen.add(id); out.push(id); } });
+ roots().slice().sort((a,b) => (a.created||'').localeCompare(b.created||'')).forEach(t => { if (!seen.has(t.id)) out.push(t.id); });
+ return out;
+}
+const isSkip = id => state.skip.includes(id);
+const versionFor = r => { const p = state.pick[r]; return byId[p] && (p === r || byId[p].variantOf === r) ? p : r; };
+
+// ---- persistence: this browser always, plus db when the page has it
+let saveT = 0, saving = false, again = false;
+function persist(){
+ local.set('state', state);
+ if (!db) return;
+ clearTimeout(saveT);
+ saveT = setTimeout(async function go(){
+  if (saving){ again = true; return; }
+  saving = true;
+  try { await db.doc('state/playlist').set({order: state.order, skip: state.skip, pick: state.pick, at: Date.now()}); } catch(e){}
+  saving = false;
+  if (again){ again = false; go(); }
+ }, 400);
+}
+
+// ---- playlist
+function renderList(){
+ const q = queue();
+ $('list').innerHTML = q.map(r => {
+  const t = byId[versionFor(r)], vs = versions(r), p = Math.min(100, 100 * (pos[t.id]||0) / (t.duration||1));
+  const req = (requests[r]||[]).filter(x => x.status !== 'done').map(x => voiceOf(x.voice)[1]);
+  const sub = [vs.map(v => esc(v.voiceName||v.voice)).join(' · '), esc(t.kind||'read'), req.length ? 'requested: ' + req.map(esc).join(', ') : ''].filter(Boolean).join(' · ');
+  return `<li class="item${r===curRoot?' on':''}${isSkip(r)?' skip':''}" data-r="${esc(r)}">
+   <span class="lead"><button type="button" class="grip" aria-label="Move ${esc(t.title)}: drag, or use the up and down arrow keys">⠿</button><label class="sk" title="Untick to skip when playing through"><input type="checkbox"${isSkip(r)?'':' checked'} aria-label="Play ${esc(t.title)} when playing through"></label></span>
+   <button type="button" class="pick"><b>${esc(t.title)}</b><span class="d">${fmt(t.duration)}</span><small>${sub}</small><span class="bar"><i style="width:${p.toFixed(1)}%"></i></span></button></li>`;
+ }).join('') || '<li class="note">No recordings yet.</li>';
+}
+
+function commitOrder(){
+ state.order = [...$('list').querySelectorAll('.item')].map(li => li.dataset.r);
+ persist();
+}
+
+// drag with the grip (mouse, pen or touch); arrow keys on the grip move one place
+let drag = null;
+$('list').addEventListener('pointerdown', e => {
+ const g = e.target.closest('.grip'); if (!g) return;
+ const li = g.closest('.item');
+ drag = {li, id:e.pointerId, moved:false};
+ g.setPointerCapture(e.pointerId);
+ li.classList.add('drag');
+ e.preventDefault();
+});
+$('list').addEventListener('pointermove', e => {
+ if (!drag || e.pointerId !== drag.id) return;
+ drag.moved = true;
+ const items = [...$('list').querySelectorAll('.item')].filter(x => x !== drag.li);
+ const before = items.find(x => { const r = x.getBoundingClientRect(); return e.clientY < r.top + r.height/2; });
+ if (before){ if (drag.li.nextElementSibling !== before) $('list').insertBefore(drag.li, before); }
+ else if (drag.li !== $('list').lastElementChild) $('list').appendChild(drag.li);
+});
+function endDrag(e){
+ if (!drag || e.pointerId !== drag.id) return;
+ drag.li.classList.remove('drag');
+ const moved = drag.moved; drag = null;
+ if (moved) commitOrder();
+}
+$('list').addEventListener('pointerup', endDrag);
+$('list').addEventListener('pointercancel', endDrag);
+$('list').addEventListener('keydown', e => {
+ const g = e.target.closest('.grip'); if (!g || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+ e.preventDefault();
+ const li = g.closest('.item'), sib = e.key === 'ArrowUp' ? li.previousElementSibling : li.nextElementSibling;
+ if (!sib) return;
+ e.key === 'ArrowUp' ? $('list').insertBefore(li, sib) : $('list').insertBefore(sib, li);
+ commitOrder(); g.focus();
+});
+$('list').addEventListener('click', e => {
+ const li = e.target.closest('.item'); if (!li) return;
+ const r = li.dataset.r;
+ if (e.target.closest('.sk')){
+  if (!e.target.matches('.sk input')) return;
+  state.skip = isSkip(r) ? state.skip.filter(x => x !== r) : [...state.skip, r];
+  persist(); renderList(); return;
+ }
+ if (e.target.closest('.pick')) open(versionFor(r), true);
+});
+
+// ---- now playing
+function open(id, autoplay, at){
+ const t = byId[id]; if (!t) return;
+ const root = t.variantOf || t.id;
+ curRoot = root; cur = id; lastCue = -1;
+ if (state.pick[root] !== id){ state.pick[root] = id; persist(); }
+ $('title').textContent = t.title;
+ const src = t.source ? (/^https:\/\//.test(t.source) ? `<a href="${esc(t.source)}">${esc(t.source.replace(/^https:\/\//,'').slice(0,60))}</a>` : esc(t.source)) : '';
+ $('meta').innerHTML = [esc(t.voiceLabel||t.voice), fmt(t.duration), t.speed && t.speed != 1 ? esc(t.speed)+'× voice' : '', src, t.created ? esc(new Date(t.created).toLocaleString()) : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('');
+ renderVersions();
+ let html = '', close = '';
+ (t.cues||[]).forEach((c,k) => {
+  const kind = c[3] || (k ? '' : 'p');
+  if (kind){ html += close + (kind === 'h' ? '<h3>' : '<p>'); close = kind === 'h' ? '</h3>' : '</p>'; }
+  html += `<span data-k="${k}">${esc(c[2])}</span> `;
+ });
+ $('text').innerHTML = html + close;
+ spans = [...$('text').querySelectorAll('span')];
+ audio.src = t.audio;
+ const start = at != null ? at : (pos[t.id] || 0);
+ audio.addEventListener('loadedmetadata', () => { if (start && start < audio.duration - 2) audio.currentTime = start; audio.playbackRate = rate; }, {once:true});
+ local.set('last', t.id);
+ renderList(); renderVoices(); updateAction();
+ if (autoplay) audio.play().catch(() => {});
+ if (location.hash !== '#' + t.id) history.replaceState(null, '', '#' + t.id);
+}
+
+const sameSentence = to => { const c = to.cues || [], k = Math.min(Math.max(0, lastCue), c.length - 1); return k >= 0 ? c[k][0] : 0; };
+
+function renderVersions(){
+ const vs = versions(curRoot);
+ $('vers').innerHTML = (vs.length > 1 ? '<span>Versions</span>' + vs.map(v => `<button type="button" data-v="${esc(v.id)}" aria-pressed="${v.id===cur}">${esc(v.voiceName||v.voice)}${v.speed && v.speed != 1 ? ' '+esc(v.speed)+'×' : ''}</button>`).join('') : '')
+  + (downloads ? '<button type="button" class="dl" id="dl">Download MP3</button>' : '');
+}
+$('vers').addEventListener('click', async e => {
+ const b = e.target.closest('[data-v]');
+ if (b){ if (b.dataset.v !== cur) open(b.dataset.v, !audio.paused, sameSentence(byId[b.dataset.v])); return; }
+ const btn = e.target.closest('#dl'); if (!btn) return;
+ const t = byId[cur];
+ try {
+  btn.textContent = 'Preparing…';
+  const blob = await (await fetch(t.audio)).blob();
+  await downloads.save({filename: `${t.title} - ${t.voiceName||t.voice}.mp3`, data: blob});
+  btn.textContent = 'Saved';
+ } catch(err){ btn.textContent = err && err.code === 'declined' ? 'Download MP3' : 'Could not save'; }
+ setTimeout(() => { btn.textContent = 'Download MP3'; }, 2500);
+});
+
+function tick(){
+ const t = byId[cur]; if (!t) return;
+ const now = audio.currentTime;
+ $('cur').textContent = fmt(now);
+ if (document.activeElement !== $('pos')) $('pos').value = now;
+ const cues = t.cues || [];
+ let k = lastCue >= 0 && cues[lastCue] && now >= cues[lastCue][0] ? lastCue : 0;
+ while (k < cues.length - 1 && now >= cues[k+1][0]) k++;
+ if (k !== lastCue && spans[k]){
+  spans.forEach((s,j) => { s.classList.toggle('on', j===k); s.classList.toggle('done', j<k); });
+  const r = spans[k].getBoundingClientRect();
+  if ($('autoscroll').checked && (r.top < 80 || r.bottom > innerHeight - dock.offsetHeight - 20)) spans[k].scrollIntoView({block:'center', behavior:'smooth'});
+  lastCue = k;
+ }
+ pos[t.id] = now;
+}
+
+function step(d){
+ const q = queue(); let i = q.indexOf(curRoot);
+ for (let n = 0; n < q.length; n++){ i += d; if (i < 0 || i >= q.length) return null; if (!isSkip(q[i])) return q[i]; }
+ return null;
+}
+
+let posT = 0;
+audio.addEventListener('timeupdate', () => { tick(); if (Date.now() - posT > 3000){ posT = Date.now(); local.set('pos', pos); if (!drag) renderList(); } });
+audio.addEventListener('durationchange', () => { $('pos').max = audio.duration || 1; $('dur').textContent = fmt(audio.duration); });
+audio.addEventListener('play', () => $('play').textContent = 'Pause');
+audio.addEventListener('pause', () => { $('play').textContent = 'Play'; local.set('pos', pos); if (!drag) renderList(); });
+audio.addEventListener('ended', () => {
+ pos[cur] = byId[cur].duration; local.set('pos', pos);
+ const n = $('autonext').checked && step(1);
+ if (n){ pos[versionFor(n)] = 0; open(versionFor(n), true); } else renderList();
+});
+
+function toggle(){ if (!cur) return; audio.paused ? audio.play().catch(() => {}) : audio.pause(); }
+function skip(d){ audio.currentTime = Math.max(0, Math.min((audio.duration||0) - 0.1, audio.currentTime + d)); }
+function setRate(r){ rate = r; audio.playbackRate = r; local.set('rate', r); renderSpeed(); }
+function renderSpeed(){ $('speed').innerHTML = SPEEDS.map(s => `<button type="button" data-s="${s}" aria-pressed="${s===rate}">${s}×</button>`).join(''); }
+
+$('play').addEventListener('click', toggle);
+$('back').addEventListener('click', () => skip(-10));
+$('fwd').addEventListener('click', () => skip(10));
+$('prev').addEventListener('click', () => { const n = step(-1); if (n) open(versionFor(n), !audio.paused); });
+$('next').addEventListener('click', () => { const n = step(1); if (n) open(versionFor(n), !audio.paused); });
+$('pos').addEventListener('input', e => { audio.currentTime = +e.target.value; });
+$('speed').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) setRate(+b.dataset.s); });
+$('text').addEventListener('click', e => { const s = e.target.closest('[data-k]'); const t = byId[cur]; if (s && t){ audio.currentTime = t.cues[+s.dataset.k][0] + 0.01; if (audio.paused) audio.play().catch(() => {}); } });
+$('autonext').checked = local.get('autonext', true);
+$('autonext').addEventListener('change', e => local.set('autonext', e.target.checked));
+$('autoscroll').checked = local.get('autoscroll', true);
+$('autoscroll').addEventListener('change', e => local.set('autoscroll', e.target.checked));
+const vsec = document.querySelector('.vsec');
+vsec.open = local.get('voiceOpen', true);
+vsec.addEventListener('toggle', () => local.set('voiceOpen', vsec.open));
+document.addEventListener('keydown', e => {
+ if (e.target.closest('input,textarea,[role=listbox],.grip')) return;
+ if (e.key === ' '){ e.preventDefault(); toggle(); }
+ else if (e.key === 'ArrowLeft') skip(-10);
+ else if (e.key === 'ArrowRight') skip(10);
+ else if (e.key === '-' || e.key === '+' || e.key === '='){
+  const i = SPEEDS.indexOf(rate);
+  setRate(e.key === '=' ? 1 : SPEEDS[Math.max(0, Math.min(SPEEDS.length-1, (i<0?1:i) + (e.key === '-' ? -1 : 1)))]);
+ }
+});
+addEventListener('hashchange', () => { const id = location.hash.slice(1); if (byId[id] && id !== cur) open(id, false); });
+
+// ---- voice picker: grouped by language, searchable
+function matches(v, q){
+ if (!q) return true;
+ const hay = `${v[1]} ${v[2]} ${langName(v[3])} ${v[0]}`.toLowerCase();
+ return q.toLowerCase().split(/\s+/).filter(Boolean).every(w => hay.includes(w));
+}
+function renderVoices(){
+ const q = $('vq').value.trim(), have = new Set(versions(curRoot).map(t => t.voice));
+ const html = LANGS.map(([code, name]) => {
+  const vs = VOICES.filter(v => v[3] === code && matches(v, q));
+  return vs.length ? `<h4>${esc(name)}</h4>` + vs.map(v => `<div role="option" tabindex="-1" id="vo-${v[0]}" data-v="${v[0]}" aria-selected="${v[0]===voicePick}"><span>${esc(v[1])} <small>· ${v[2]}</small></span><small>${have.has(v[0]) ? 'recorded' : ''}</small></div>`).join('') : '';
+ }).join('');
+ $('vl').innerHTML = html || '<div class="none">No voice matches.</div>';
+}
+function choose(id, focus){
+ voicePick = id; local.set('voicePick', id);
+ $('vl').querySelectorAll('[role=option]').forEach(o => o.setAttribute('aria-selected', o.dataset.v === id));
+ if (focus) $('vo-'+id)?.focus();
+ updateAction();
+}
+$('vq').addEventListener('input', () => { renderVoices(); const first = $('vl').querySelector('[role=option]'); if (first && !$('vl').querySelector('[aria-selected=true]')) choose(first.dataset.v); });
+$('vq').addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === 'Enter'){ e.preventDefault(); const o = $('vl').querySelector('[aria-selected=true]') || $('vl').querySelector('[role=option]'); if (o) choose(o.dataset.v, true); } });
+$('vl').addEventListener('click', e => { const o = e.target.closest('[role=option]'); if (o) choose(o.dataset.v, true); });
+$('vl').addEventListener('keydown', e => {
+ const opts = [...$('vl').querySelectorAll('[role=option]')], i = opts.findIndex(o => o.dataset.v === voicePick);
+ if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); const n = opts[Math.max(0, Math.min(opts.length-1, i + (e.key === 'ArrowDown' ? 1 : -1)))]; if (n) choose(n.dataset.v, true); }
+ else if (e.key === 'Enter'){ e.preventDefault(); $('vgo').click(); }
+});
+
+function requestText(){
+ const t = byId[curRoot], v = voiceOf(voicePick);
+ return `read-to-me: record “${t.title}” (track ${t.id}) again in the ${v[1]} voice (${v[0]}, ${langName(v[3])} ${v[2].toLowerCase()}), as another version.`;
+}
+function updateAction(){
+ const v = voiceOf(voicePick), t = byId[curRoot];
+ $('ask').hidden = $('copy').hidden = true;
+ if (!t){ $('vgo').disabled = true; $('vnote').textContent = ''; return; }
+ const have = versions(curRoot).find(x => x.voice === voicePick);
+ const pending = (requests[curRoot]||[]).some(x => x.voice === voicePick && x.status !== 'done');
+ $('vgo').disabled = pending || (have && have.id === cur);
+ $('vgo').textContent = have ? (have.id === cur ? `Playing the ${v[1]} version` : `Play the ${v[1]} version`) : pending ? `${v[1]} version requested` : `Record in ${v[1]}`;
+ $('vnote').textContent = have ? '' : pending ? 'Claude records it the next time you use read-to-me in a chat, or ask it to record your requests.' : 'Keeps the current version: both stay in the same playlist entry.';
+}
+$('vgo').addEventListener('click', async () => {
+ const have = versions(curRoot).find(x => x.voice === voicePick);
+ if (have){ open(have.id, !audio.paused, sameSentence(have)); return; }
+ const text = requestText(), root = curRoot, voice = voicePick, notes = [];
+ $('vgo').disabled = true;
+ if (comments){
+  try {
+   if (await comments.canSendToClaude() === 'available'){
+    const li = $('list').querySelector(`.item[data-r="${CSS.escape(root)}"]`) || $('title');
+    await comments.sendToClaude({anchor: await comments.anchorFor(li), text});
+    notes.push('Sent to Claude: its answer appears in the comment thread.');
+   }
+  } catch(e){}
+ }
+ if (db){
+  try {
+   await db.doc('requests/' + Date.now().toString(36) + Math.random().toString(36).slice(2,6)).set({track: root, title: byId[root].title, voice, status: 'pending', at: Date.now()});
+   (requests[root] ||= []).push({voice, status:'pending'});
+   notes.push('Saved as a request: Claude records it the next time you use read-to-me in a chat.');
+  } catch(e){}
+ }
+ if (!notes.length){
+  $('vgo').disabled = false;
+  $('ask').textContent = text; $('ask').hidden = $('copy').hidden = false;
+  $('vnote').textContent = 'Paste this into a chat with Claude:';
+  return;
+ }
+ renderList(); renderVoices(); updateAction();
+ $('vnote').textContent = notes.join(' ');
+});
+$('copy').addEventListener('click', async () => {
+ try { await navigator.clipboard.writeText($('ask').textContent); $('copy').textContent = 'Copied'; }
+ catch(e){ const r = document.createRange(); r.selectNodeContents($('ask')); getSelection().removeAllRanges(); getSelection().addRange(r); $('copy').textContent = 'Selected: copy it'; }
+ setTimeout(() => $('copy').textContent = 'Copy request', 1800);
+});
+
+// ---- start
+const dock = document.querySelector('.dock');
+const dockRO = new ResizeObserver(() => {
+ const h = Math.ceil(dock.getBoundingClientRect().height) + 24;
+ document.documentElement.style.setProperty('--dockh', h + 'px');
+ document.documentElement.style.scrollPaddingBottom = h + 'px';
+});
+dockRO.observe(dock);
+renderSpeed(); renderVoices(); updateAction();
+
+fetch('tracks.json?v=' + Date.now(), {cache:'no-store'})
+ .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+ .then(data => {
+  tracks = Array.isArray(data.tracks) ? data.tracks : [];
+  byId = Object.fromEntries(tracks.map(t => [t.id, t]));
+  if (!tracks.length){ $('title').textContent = 'No recordings yet'; $('text').innerHTML = '<p class="empty">Ask Claude to read a document or a web page to you, and it appears here.</p>'; renderList(); return; }
+  const want = location.hash.slice(1) || local.get('last', '');
+  const q = queue(), first = q.find(r => !isSkip(r) && (pos[versionFor(r)]||0) < (byId[versionFor(r)].duration - 2)) || q[0];
+  open(byId[want] ? want : versionFor(first), false);
+  wire();
+ })
+ .catch(() => { $('title').textContent = 'Could not load the recordings'; $('text').innerHTML = '<p class="empty">tracks.json did not load. Ask Claude to publish the library again.</p>'; });
+
+// capabilities arrive later, or never; the page works without them
+function wire(){
+ const use = window.claude && window.claude.use;
+ if (!use) return;
+ use('downloads').then(d => { downloads = d; if (d) renderVersions(); }).catch(() => {});
+ use('comments').then(c => { comments = c; }).catch(() => {});
+ use('db').then(d => {
+  if (!d) return;
+  db = d;
+  try {
+   db.doc('state/playlist').onSnapshot(snap => {
+    if (!snap.exists || (snap.metadata && snap.metadata.fromCache)) return;
+    const s = snap.data();
+    state = {order: [...(s.order||[])], skip: [...(s.skip||[])], pick: Object.assign({}, s.pick||{})};
+    local.set('state', state);
+    if (!drag) renderList();
+   });
+   db.collection('requests').onSnapshot(snap => {
+    const next = {};
+    snap.docs.forEach(d => { const x = d.data(); if (x && x.track) (next[x.track] ||= []).push({voice: String(x.voice||''), status: String(x.status||'pending')}); });
+    requests = next;
+    if (!drag) renderList();
+    renderVoices(); updateAction();
+   });
+  } catch(e){}
+ }).catch(() => {});
+}
+}
+</script>
+</body>
+</html>

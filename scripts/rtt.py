@@ -3528,6 +3528,8 @@ def build_parser():
     c.set_defaults(func=cmd_config)
     import comment_cli
     comment_cli.add_subparsers(sub, project_for)
+    import library
+    library.add_subparsers(sub)
     return p
 
 

@@ -1,11 +1,13 @@
 ---
 name: read-to-me
-description: Reads documents and web pages aloud in a local browser player that highlights each sentence and takes comments you answer, or exports an audio file with subtitles. Use when the user asks to hear a file or page read aloud ("read this to me"), wants an audio version of a doc, plan or note, or asks to install read-to-me's dictation.
+description: Reads documents and web pages aloud in a local browser player that highlights each sentence and takes comments you answer, in a published library page when the agent runs remotely, or as an audio file with subtitles. Use when the user asks to hear a file, upload or URL read aloud or summarized aloud ("read this to me"), wants an audio version of a doc, plan or note, or asks to install read-to-me's dictation.
 ---
 
 # Read to me
 
-Two modes: **listen** (the default) streams a narration into a browser player on 127.0.0.1 and relays the user's comments to you; **export** writes a WAV with subtitles to keep. Run every command from this skill's directory; the user never runs a script.
+Three modes: **listen** (the default) streams a narration into a browser player on 127.0.0.1 and relays the user's comments to you; **library** (when you run remotely) collects recordings in a folder you publish as a web page; **export** writes a WAV with subtitles to keep. Run every command from this skill's directory; the user never runs a script.
+
+**Pick the mode first.** If the user's browser is on another machine than your shell (a cloud sandbox: claude.ai, Claude Code on the web, a remote container), 127.0.0.1 is unreachable for them: use **library**, not listen, and skip the First use question below. Signs: you were given a cloud workspace, files arrive as uploads, or you have a tool that publishes web pages or artifacts but no way to open the user's browser.
 
 ## First use
 
@@ -60,6 +62,54 @@ Write it in a temporary folder outside the user's project: `listen` keeps its ow
 5. **Replay** a saved recording later, without the original document: `python3 scripts/rtt.py serve <session-dir>`.
 
 When the user asks how something in the player works (keys, comments, threads, replies read aloud, voices, dictation, sharing on the network, links), read [references/player.md](references/player.md). A link to a view comes from the browser's address bar, which the user copies; routes are internal.
+
+## Library (remote sessions)
+
+Setup: run `python3 scripts/rtt.py setup --no-dictation` without asking; it takes under a minute and a remote sandbox starts fresh, so expect to run it once per session. Dictation needs the user's microphone on the player's machine, so it does not apply here.
+
+### 1. Get the text
+
+- **Uploaded file**: read it with your file tools (PDF, Word, Markdown, plain text).
+- **URL**: fetch it with your web tool. Read the article itself; drop navigation, cookie banners, comments and footers.
+- **Read** means the whole text, close to its wording, with the Narration rules applied (`--kind read`). **Summarize** means your own spoken summary (`--kind summary`); say how long it is when it is more than a minute or two. If the request does not say which, read documents under about 1,500 words and ask for longer ones, offering a summary.
+- Name the narration file and `--title` after the document or page title. Pass `--source` with the URL or the upload's file name.
+
+### 2. Voice and speed
+
+- `python3 scripts/rtt.py voices` lists voice ids. Default is `af_heart` (American English). Match the document's language: a Spanish page gets `ef_dora` or `em_alex`, and so on; if no voice speaks its language, say so and offer a summary in a language that has one.
+- Honor any voice or speed the user asked for, in this request or as a remembered preference for read-to-me (`config` does not persist across remote sessions, so pass `--voice` and `--speed` every time).
+- `--speed` changes how the voice speaks. The page also has a playback speed control (0.75× to 2×) that the user changes while listening, so leave `--speed` at 1.0 unless asked.
+
+### 3. Record into the library
+
+The library is one web page per user, titled **read-to-me library**, that plays every recording made for them, newest first.
+
+1. **Restore it.** Look for an existing artifact or page with that title among the user's own (for example a list or search call with the query `read-to-me library`). If there is one, read its `tracks.json` and save it locally, then run `python3 scripts/rtt.py library init <lib> --from <that tracks.json>`. If there is none, run `library init <lib>`. Use a folder outside the user's project, such as one in the temporary directory.
+2. **Record.** Short texts (under about 4,000 characters of narration) take one call:
+   ```sh
+   python3 scripts/rtt.py library add <lib> <narration>.md --title "<title>" \
+     --source <url-or-file> --kind read|summary [--voice <id>] [--speed <x>]
+   ```
+   It synthesizes, trims, aligns, encodes MP3 and appends to `tracks.json`; its JSON output lists the files to publish. Synthesis runs about 1.5× realtime, so a four-minute part takes under three minutes.
+3. **Long texts in parts.** Run `library split <narration>.md --out-dir <dir>` (about four minutes each), then `library add` each part with the same `--group <short-id>` and titles ending ", part N". Publish after the first part, so the user can start listening, then republish after each later part. The page plays the parts in order.
+4. **Publish.** Publish the library folder as a page: `index.html`, `tracks.json`, and every file under `audio/`. On a republish, send only `index.html`, `tracks.json` and the new MP3s; the earlier audio stays. If the user's library already exists, update that one; never start a second library. The published page is the delivery: give a one-line summary, not the file list.
+5. **Page permissions.** When you create the library, declare these capabilities on it right after the first publish (an existing library keeps them): `{"comments": {}, "downloads": true, "db": {"rules": [{"path": "state", "read": "view", "write": "owner"}, {"path": "requests", "read": "view", "write": "owner"}]}}`. They let the page save requests for you, send them to a chat that can receive them, keep the playlist order across devices, and download MP3s. Without them the page still plays, and falls back to a request the user copies into the chat.
+
+### 4. Requests from the page
+
+The page lets the user pick a voice and press **Record in …**. That keeps the current recording and asks for another version of it.
+
+- **Saved requests.** Each press writes a document to the library's database collection `requests`: `{track, title, voice, status: "pending", at}`. Every time you restore the library (step 3.1), and whenever the user asks you to record their requests, list that collection with your artifact database tools (for example a query where `status` is `pending`). For each one, run `python3 scripts/rtt.py library add <lib> --variant-of <track> --voice <voice>`; it reuses the narration stored in `tracks.json`, title and group included. Publish, then set that request's `status` to `done` and add `result` with the new track id. Tell the user in one line which versions you recorded.
+- **Sent from the page or pasted.** A request can also reach you as a comment on the page or a chat message starting "read-to-me: record …". It names the track id and voice id: handle it the same way, mark the matching saved request done if there is one, and answer the comment in its thread.
+- The page shows every version of a recording as a voice switch that continues at the same sentence, so never remove the old version unless the user asks. To replace one, `library remove <lib> <track-id>` first, then record.
+
+### 5. Other changes
+
+- **Playlist order and skips** are kept by the page, in its database document `state/playlist` (`order`, a list of track ids; `skip`; `pick`, the version chosen per recording). New recordings join the end of the list. If the user asks you to reorder, edit that document rather than the page.
+- **Remove.** `python3 scripts/rtt.py library remove <lib> <track-or-group-id>` removes a recording with all its versions (or a version by its own id) and prints the paths to remove from the published page; republish with those paths removed.
+- `library list <lib>` shows ids, voices, durations and which track each version belongs to.
+
+Comments on passages and dictation are listen-mode features; in the library the user talks to you in the chat.
 
 ## Project data
 
