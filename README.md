@@ -9,8 +9,7 @@ optional dictation run on your own computer.
 - Works with any agent that supports skills: Claude Code, Cursor, Codex CLI,
   omp and others, and in claude.ai chats (see [Use it in
   claude.ai](#use-it-in-claudeai)).
-- Version 0.1.0. Tested on Linux. macOS and Windows are experimental: reports
-  are welcome.
+- Tested on Linux. macOS and Windows are experimental: reports are welcome.
 
 ## Install
 

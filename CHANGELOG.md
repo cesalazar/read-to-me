@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
 ### Added
 
 - Library mode for agents that run remotely, where the user's browser cannot
@@ -22,10 +24,23 @@ adheres to [Semantic Versioning](https://semver.org/).
   keys, a skip toggle, a voice picker grouped by language with search, a
   button that asks Claude for another version, and MP3 downloads. Order and
   requests are kept in the page's database when it has one.
+- The library page has an Autoscroll checkbox, remembered per browser, that
+  stops the page from following the current sentence; "Play next" is now
+  "Autoplay".
+- The voice picker folds away and remembers whether you left it open, and
+  each playlist row has a checkbox to play or skip it, replacing the Skip
+  button.
 - `rtt.py voices` lists voice ids.
 - `tools/package-skill.sh` builds `read-to-me.zip` for upload-based
   installs, and a workflow attaches it to every published release.
-- README: how to install and use read-to-me in claude.ai chats.
+- README: how to install and use read-to-me in claude.ai chats, starting
+  from pasting the repository link into a chat.
+
+### Changed
+
+- On wide screens the library sidebar is pinned above the controls and
+  scrolls on its own, without a gap above the controls at the end of the
+  page.
 
 ## [0.1.0] - 2026-12-13
 
