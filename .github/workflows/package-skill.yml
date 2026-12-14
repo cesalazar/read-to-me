@@ -18,13 +18,19 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build the zip
         run: sh tools/package-skill.sh dist/read-to-me.zip
+      - name: Build standalone ChatGPT generator
+        run: python3 tools/package-chatgpt-generator.py dist/read-to-me.zip dist/read-to-me-chatgpt.py
+      - name: Check generator syntax
+        run: python3 -m py_compile dist/read-to-me-chatgpt.py
       - name: Attach it to the release
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" dist/read-to-me.zip --clobber
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/read-to-me.zip dist/read-to-me-chatgpt.py --clobber
       - name: Keep it as a build artifact
         uses: actions/upload-artifact@v4
         with:
           name: read-to-me
-          path: dist/read-to-me.zip
+          path: |
+            dist/read-to-me.zip
+            dist/read-to-me-chatgpt.py

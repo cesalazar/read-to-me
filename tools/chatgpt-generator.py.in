@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Generate a read-to-me ChatGPT bundle on your own computer.
+
+This release asset embeds the matching skill source, not third-party
+binaries. The existing bundle builder downloads dependencies and models
+directly from their upstream distributors.
+"""
+import argparse
+import base64
+import hashlib
+import io
+from pathlib import Path
+import stat
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+# Replaced by tools/package-chatgpt-generator.py at release build time.
+SKILL_ZIP = "__SKILL_ZIP__"
+SKILL_SHA256 = "__SKILL_SHA256__"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", nargs="?",
+                        default="read-to-me-chatgpt.tar.gz")
+    args = parser.parse_args()
+    output = Path(args.output).resolve()
+    if sys.version_info < (3, 10):
+        parser.error("Python 3.10 or later is required")
+    subprocess.run([sys.executable, "-m", "pip", "--version"], check=True)
+    data = base64.b64decode(SKILL_ZIP, validate=True)
+    if hashlib.sha256(data).hexdigest() != SKILL_SHA256:
+        raise ValueError("Embedded skill checksum mismatch")
+    with tempfile.TemporaryDirectory(prefix="rtt-generator-") as tmp:
+        root = Path(tmp)
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            for info in archive.infolist():
+                parts = info.filename.rstrip("/").split("/")
+                if (parts[0] != "read-to-me"
+                        or any(p in ("", ".", "..") or ":" in p for p in parts)
+                        or "\\" in info.filename
+                        or stat.S_ISLNK(info.external_attr >> 16)):
+                    raise ValueError(f"Unsafe skill path: {info.filename}")
+            archive.extractall(root)
+        builder = root / "read-to-me/scripts/chatgpt_setup.py"
+        subprocess.run([sys.executable, str(builder), "bundle", str(output)],
+                       check=True)
+    print("Upload the generated archive to ChatGPT.")
+
+
+if __name__ == "__main__":
+    main()

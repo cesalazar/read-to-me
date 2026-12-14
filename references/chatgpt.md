@@ -1,40 +1,46 @@
 # ChatGPT offline setup
 
-ChatGPT's execution sandbox may not have network access. Build an engine
-bundle on a network-enabled machine, then attach it to the conversation.
-No dictation or local HTTP server is needed.
-
-From the repository root, with Python and pip installed:
+Download `read-to-me-chatgpt.py` from the matching GitHub release.
+With Python 3.10+ and pip installed, run:
 
 ```sh
-sh tools/package-chatgpt.sh kokoro-offline.tar.gz
+python3 read-to-me-chatgpt.py
 ```
 
-This targets Linux x86_64 CPython 3.13, not the builder's host platform.
-The script uses the current read-to-me engine pins, including the INT8
-model and alignment dependencies. It fails if binary wheels are unavailable.
-Only upload a bundle you built yourself or obtained from a trusted source;
-the manifest checks integrity, not publisher authenticity.
+On Windows use `py read-to-me-chatgpt.py`. An optional positional argument
+sets the output path. The generator embeds the exact release skill source
+and downloads the third-party wheels and pinned INT8 model and voices from
+their upstream distributors. No repository clone is needed. It targets
+Linux x86_64 CPython 3.13, regardless of the builder's host. Network access
+and sufficient disk space are required on the builder. Wheel availability
+may vary. Transitive versions are not yet locked.
 
-In ChatGPT, obtain the matching read-to-me source files and the uploaded
-archive in the execution environment. Run from the skill directory:
+Developers can build the same archive from a checkout:
 
 ```sh
-python3 scripts/chatgpt_setup.py install /path/to/kokoro-offline.tar.gz
+sh tools/package-chatgpt.sh read-to-me-chatgpt.tar.gz
 ```
 
-The installer validates the archive, installs without an index, verifies
-dependencies and runs a real synthesis smoke test. Use the printed
-RTT_DATA path for subsequent rtt.py commands. Set RTT_DATA explicitly
-if the default home directory is unsuitable. FFmpeg and ffprobe are
-required separately for MP3 library output.
+Upload the generated archive to ChatGPT and ask it to install read-to-me.
+Extract into a private directory using a safe archive extractor (reject
+links and paths outside the destination). Read the included SKILL.md and
+run from the extracted skill directory:
 
-The original proof-of-concept archive (FP32, no manifest or alignment
-dependencies) is not compatible with this new bundle format. Rebuild
-using the matching branch.
+```sh
+python3 scripts/chatgpt_setup.py install /path/to/read-to-me-chatgpt.tar.gz
+```
 
-Use library mode for remote narration. A self-contained downloadable
-HTML adapter is planned separately; the ordinary library output needs
-a static web server. A new sandbox may need the archive restored from
-the user's Library and the installation repeated. Cross-chat persistence
-is not guaranteed.
+The installer validates the manifest and pinned models, installs packages
+without an index and runs a synthesis smoke test. Keep the printed RTT_DATA
+value for subsequent rtt.py commands. FFmpeg and ffprobe are required for
+MP3 library output. Use library mode, not the localhost player.
+
+Only install bundles you built yourself or obtained from a trusted source.
+Checksums verify integrity, not publisher authenticity. Version 1 engine
+bundles remain supported with a matching separately obtained skill.
+The older FP32 proof-of-concept archive is not supported.
+
+The release publishes only the generator and standard skill ZIP, not the
+third-party offline runtime. A new ChatGPT sandbox may require restoring
+the archive and repeating installation. Cross-chat persistence and inline
+HTML publishing are not guaranteed.

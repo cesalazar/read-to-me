@@ -59,8 +59,19 @@ def bundle(output):
             rtt.download(pin[key + "_url"], str(root / name),
                          pin[key + "_bytes"], pin[key + "_sha256"])
             verify_asset(root / name, key)
+        skill = root / "read-to-me"
+        project = Path(__file__).resolve().parent.parent
+        skill.mkdir()
+        for name in ("SKILL.md", "README.md", "LICENSE", "CHANGELOG.md",
+                     "GLOSSARY.md", "scripts", "references"):
+            src = project / name
+            if src.is_dir():
+                shutil.copytree(src, skill / name,
+                                ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+            else:
+                shutil.copyfile(src, skill / name)
         manifest = {
-            "version": 1,
+            "version": 2,
             "target": "linux-x86_64-cp313",
             "packages": rtt.KOKORO_PINNED["packages"],
             "files": {
@@ -109,7 +120,7 @@ def unpack(archive, dest):
 
 def validate(root):
     manifest = json.loads((root / "manifest.json").read_text())
-    if (manifest["version"] != 1
+    if (manifest["version"] not in (1, 2)
             or manifest["target"] != "linux-x86_64-cp313"
             or manifest["packages"] != rtt.KOKORO_PINNED["packages"]):
         raise ValueError("Bundle version, target or engine pins differ")
@@ -122,10 +133,17 @@ def validate(root):
         raise ValueError("Bundle checksum or file list mismatch")
     allowed = {name for name, _ in ASSETS.values()}
     for name in actual:
+        if (manifest["version"] == 2 and name.startswith("read-to-me/")):
+            continue
         if name not in allowed and not (
                 name.startswith("wheels/") and name.endswith(".whl")
                 and name.count("/") == 1):
             raise ValueError(f"Unexpected bundle file: {name}")
+    if manifest["version"] == 2:
+        for name in ("SKILL.md", "LICENSE", "scripts/rtt.py",
+                     "scripts/chatgpt_setup.py"):
+            if not (root / "read-to-me" / name).is_file():
+                raise ValueError(f"Missing skill file: {name}")
     for key, (name, _) in ASSETS.items():
         verify_asset(root / name, key)
 
