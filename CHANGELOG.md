@@ -6,6 +6,19 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The library page resumes each recording where you stopped on any device:
+  positions are kept in the page's database as well as in the browser.
+- Library links: `#g-<group>` opens the part of a recording where you
+  stopped, in the voice you picked on the page.
+- A Widget section on the library page sets the Android widget's color and
+  whether it shows waiting requests.
+- `rtt.py library begin` notes a recording about to be made, and
+  `rtt.py library widget` writes the Android widget's data.json: recent
+  recordings with the picked voice first, and the progress of recordings
+  being made.
+
 ## [0.2.0] - 2026-12-14
 
 ### Added

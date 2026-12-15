@@ -109,6 +109,18 @@ The page lets the user pick a voice and press **Record in …**. That keeps the 
 - **Remove.** `python3 scripts/rtt.py library remove <lib> <track-or-group-id>` removes a recording with all its versions (or a version by its own id) and prints the paths to remove from the published page; republish with those paths removed.
 - `library list <lib>` shows ids, voices, durations and which track each version belongs to.
 
+### 6. The Android widget
+
+Some users keep an Android Home screen widget titled **Read to me**, an artifact of the type Android widget. It lists their recordings, newest first, and shows how far a recording in progress is. It cannot open the library (widgets cannot open claude.ai links), so it only shows. Look for it among the user's own artifacts (a list call with the query `Read to me`, of the type Android widget). If there is none, skip this section: make one only when the user asks for it, with the android-widget-builder skill.
+
+When it exists, keep it current with each recording:
+
+1. **Before recording**, note what is about to be made: `python3 scripts/rtt.py library begin <lib> <part>.md... --title "<title>"` for a new recording (pass every part file; its JSON gives `group`: pass that as `--group` to each `library add`), or `library begin <lib> --variant-of <track> --voice <voice>` for another version. Each `library add` of that group then marks one part done.
+2. **Write the widget's data**: save the library's db documents `state/playlist` and `state/widget` and the `requests` collection as JSON files (whatever exists), then run `python3 scripts/rtt.py library widget <lib> --url <the library's claude.ai link> --playlist <file> --settings <file> --requests <file> --out <dir>/data.json`. It follows the page's settings: the color, and whether waiting requests show.
+3. **Publish only that data.json** to the widget, following the android-widget-builder skill's steps for new content alone (its checker runs on the new data). Without that skill, do not change the widget: tell the user it was not updated.
+
+Do steps 2 and 3 after `library begin` (so the widget shows the recording starting), after each part of a long recording, and after the last publish of the library. The widget estimates the time left between updates, so one update a part is enough.
+
 Comments on passages and dictation are listen-mode features; in the library the user talks to you in the chat.
 
 ## Project data

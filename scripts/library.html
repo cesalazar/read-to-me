@@ -117,6 +117,24 @@ aside{border-left:1px solid var(--line);padding:24px 14px;background:var(--panel
   <button id="copy" type="button" hidden>Copy request</button>
  </div>
  </details>
+
+<style>
+.wsec{margin-top:28px}
+.wrow{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;cursor:pointer}
+.wrow input{width:18px;height:18px;accent-color:var(--accent);margin:0}
+.sw{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 10px;padding:0;border:0}
+.sw legend{font-size:15px;padding:0;margin-bottom:6px}
+.sw label{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px 0 6px;border:1px solid var(--line);border-radius:20px;font-size:14px;cursor:pointer}
+.sw label:has(input:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.sw label:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.sw input{position:absolute;opacity:0;width:1px;height:1px}
+.sw i{width:26px;height:26px;border-radius:50%;flex:none;border:1px solid rgb(127 127 127/.35)}
+</style>
+ <details class="vsec wsec" id="wsec"><summary><h2>Widget</h2></summary>
+  <label class="wrow"><input id="wwait" type="checkbox"> Show waiting requests</label>
+  <fieldset class="sw" id="wcolor"><legend>Color</legend></fieldset>
+  <p class="note" id="wnote">Your Home screen widget picks these up the next time Claude updates it.</p>
+ </details>
 </aside>
 </div>
 
@@ -167,6 +185,8 @@ const VOICES = [
  ['hf_alpha','Alpha','Female','hi'],['hm_omega','Omega','Male','hi'],['if_sara','Sara','Female','it'],
  ['im_nicola','Nicola','Male','it'],['pf_dora','Dora','Female','pt'],['pm_alex','Alex','Male','pt'],
  ['zf_xiaoxiao','Xiaoxiao','Female','cmn'],['zf_xiaoni','Xiaoni','Female','cmn'],['zm_yunxi','Yunxi','Male','cmn'],['zm_yunyang','Yunyang','Male','cmn']];
+// widget colors: id, name, swatch; the widget draws the same ids
+const COLORS = [['violet','Violet','#26215C'],['teal','Teal','#04342C'],['blue','Blue','#0C447C'],['graphite','Graphite','#2C2C2C'],['wallpaper','Phone colors','conic-gradient(#d0bcff 0 25%,#ccc2dc 0 50%,#efb8c8 0 75%,#e6e1e5 0)']];
 const langName = c => (LANGS.find(l => l[0] === c) || [c, c])[1];
 const voiceOf = id => VOICES.find(v => v[0] === id) || [id, id, '', 'en-us'];
 
@@ -181,6 +201,8 @@ const fmt = s => { s = Math.max(0, Math.floor(s||0)); const h = Math.floor(s/360
 let tracks = [], byId = {};
 let state = Object.assign({order:[], skip:[], pick:{}}, local.get('state', {}));
 let pos = local.get('pos', {});
+let posAt = local.get('posAt', {});  // id -> ms of the last change, to merge devices
+let widget = {showWaiting: false, color: 'violet'};
 let rate = local.get('rate', 1);
 let requests = {};               // rootId -> [{voice,status}]
 let curRoot = null, cur = null;  // ids
@@ -198,8 +220,28 @@ function queue(){
 }
 const isSkip = id => state.skip.includes(id);
 const versionFor = r => { const p = state.pick[r]; return byId[p] && (p === r || byId[p].variantOf === r) ? p : r; };
+const finished = id => (pos[id]||0) >= (byId[id].duration||0) - 2;
+// #<track-id> opens that version; #g-<group> opens the part of a recording
+// where the listener stopped, in the version they picked (the widget links so)
+function resolve(hash){
+ if (byId[hash]) return hash;
+ if (!hash.startsWith('g-')) return null;
+ const g = hash.slice(2), parts = roots().filter(t => (t.group||t.id) === g)
+  .sort((a,b) => (a.created||'').localeCompare(b.created||'') || a.title.localeCompare(b.title, undefined, {numeric:true}));
+ if (!parts.length) return null;
+ const r = parts.find(p => !finished(versionFor(p.id))) || parts[0];
+ return versionFor(r.id);
+}
 
 // ---- persistence: this browser always, plus db when the page has it
+// a #g- link opened before the db's pick and positions arrived: resolve it
+// again once they do, unless the listener has started in the meantime
+let linkHash = location.hash.startsWith('#g-') ? location.hash.slice(1) : null;
+function reresolve(){
+ if (!linkHash || !audio.paused || audio.currentTime > 1) { linkHash = null; return; }
+ const id = resolve(linkHash);
+ if (id && id !== cur) open(id, false);
+}
 let saveT = 0, saving = false, again = false;
 function persist(){
  local.set('state', state);
@@ -213,6 +255,19 @@ function persist(){
   if (again){ again = false; go(); }
  }, 400);
 }
+
+// positions: this browser always; db so another device resumes at the same place
+let posSaved = 0, posDirty = false;
+function savePos(now){
+ local.set('pos', pos); local.set('posAt', posAt);
+ if (!db || (!now && Date.now() - posSaved < 15000)) { posDirty = true; return; }
+ posSaved = Date.now(); posDirty = false;
+ const p = {};
+ Object.keys(pos).forEach(id => { if (byId[id]) p[id] = [Math.round(pos[id]*10)/10, posAt[id]||0]; });
+ db.doc('state/positions').set({p, at: Date.now()}).catch(() => {});
+}
+addEventListener('visibilitychange', () => { if (document.hidden && posDirty) savePos(true); });
+addEventListener('pagehide', () => { if (posDirty) savePos(true); });
 
 // ---- playlist
 function renderList(){
@@ -296,8 +351,8 @@ function open(id, autoplay, at){
  $('text').innerHTML = html + close;
  spans = [...$('text').querySelectorAll('span')];
  audio.src = t.audio;
- const start = at != null ? at : (pos[t.id] || 0);
- audio.addEventListener('loadedmetadata', () => { if (start && start < audio.duration - 2) audio.currentTime = start; audio.playbackRate = rate; }, {once:true});
+ // read the position when the audio is ready: another device's may arrive first
+ audio.addEventListener('loadedmetadata', () => { const start = at != null ? at : (pos[t.id] || 0); if (start && start < audio.duration - 2) audio.currentTime = start; audio.playbackRate = rate; }, {once:true});
  local.set('last', t.id);
  renderList(); renderVoices(); updateAction();
  if (autoplay) audio.play().catch(() => {});
@@ -339,7 +394,7 @@ function tick(){
   if ($('autoscroll').checked && (r.top < 80 || r.bottom > innerHeight - dock.offsetHeight - 20)) spans[k].scrollIntoView({block:'center', behavior:'smooth'});
   lastCue = k;
  }
- pos[t.id] = now;
+ if (!audio.paused || Math.abs((pos[t.id]||0) - now) > 0.5){ pos[t.id] = now; posAt[t.id] = Date.now(); }
 }
 
 function step(d){
@@ -349,12 +404,12 @@ function step(d){
 }
 
 let posT = 0;
-audio.addEventListener('timeupdate', () => { tick(); if (Date.now() - posT > 3000){ posT = Date.now(); local.set('pos', pos); if (!drag) renderList(); } });
+audio.addEventListener('timeupdate', () => { tick(); if (Date.now() - posT > 3000){ posT = Date.now(); savePos(false); if (!drag) renderList(); } });
 audio.addEventListener('durationchange', () => { $('pos').max = audio.duration || 1; $('dur').textContent = fmt(audio.duration); });
 audio.addEventListener('play', () => $('play').textContent = 'Pause');
-audio.addEventListener('pause', () => { $('play').textContent = 'Play'; local.set('pos', pos); if (!drag) renderList(); });
+audio.addEventListener('pause', () => { $('play').textContent = 'Play'; savePos(true); if (!drag) renderList(); });
 audio.addEventListener('ended', () => {
- pos[cur] = byId[cur].duration; local.set('pos', pos);
+ pos[cur] = byId[cur].duration; posAt[cur] = Date.now(); savePos(true);
  const n = $('autonext').checked && step(1);
  if (n){ pos[versionFor(n)] = 0; open(versionFor(n), true); } else renderList();
 });
@@ -389,7 +444,7 @@ document.addEventListener('keydown', e => {
   setRate(e.key === '=' ? 1 : SPEEDS[Math.max(0, Math.min(SPEEDS.length-1, (i<0?1:i) + (e.key === '-' ? -1 : 1)))]);
  }
 });
-addEventListener('hashchange', () => { const id = location.hash.slice(1); if (byId[id] && id !== cur) open(id, false); });
+addEventListener('hashchange', () => { const id = resolve(location.hash.slice(1)); if (id && id !== cur) open(id, false); });
 
 // ---- voice picker: grouped by language, searchable
 function matches(v, q){
@@ -470,6 +525,24 @@ $('copy').addEventListener('click', async () => {
  setTimeout(() => $('copy').textContent = 'Copy request', 1800);
 });
 
+// ---- widget settings, kept in db for the Home screen widget's feed
+function renderWidget(){
+ $('wwait').checked = widget.showWaiting;
+ $('wwait').disabled = !db;
+ $('wcolor').innerHTML = '<legend>Color</legend>' + COLORS.map(c => `<label><input type="radio" name="wcolor" value="${c[0]}"${c[0]===widget.color?' checked':''}${db?'':' disabled'}><i style="background:${c[2]}"></i>${esc(c[1])}</label>`).join('');
+ $('wnote').textContent = db ? 'Your Home screen widget picks these up the next time Claude updates it.' : 'These settings need the page’s saved data, which is not available here.';
+}
+async function saveWidget(){
+ if (!db) return;
+ try { await db.doc('state/widget').set({showWaiting: widget.showWaiting, color: widget.color, at: Date.now()}); $('wnote').textContent = 'Saved. Your widget picks this up the next time Claude updates it.'; }
+ catch(e){ $('wnote').textContent = 'Could not save. Try again.'; }
+}
+$('wwait').addEventListener('change', e => { widget.showWaiting = e.target.checked; saveWidget(); });
+$('wcolor').addEventListener('change', e => { if (e.target.name === 'wcolor'){ widget.color = e.target.value; saveWidget(); } });
+const wsec = $('wsec');
+wsec.open = local.get('widgetOpen', false);
+wsec.addEventListener('toggle', () => local.set('widgetOpen', wsec.open));
+
 // ---- start
 const dock = document.querySelector('.dock');
 const dockRO = new ResizeObserver(() => {
@@ -478,7 +551,7 @@ const dockRO = new ResizeObserver(() => {
  document.documentElement.style.scrollPaddingBottom = h + 'px';
 });
 dockRO.observe(dock);
-renderSpeed(); renderVoices(); updateAction();
+renderSpeed(); renderVoices(); updateAction(); renderWidget();
 
 fetch('tracks.json?v=' + Date.now(), {cache:'no-store'})
  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
@@ -486,9 +559,9 @@ fetch('tracks.json?v=' + Date.now(), {cache:'no-store'})
   tracks = Array.isArray(data.tracks) ? data.tracks : [];
   byId = Object.fromEntries(tracks.map(t => [t.id, t]));
   if (!tracks.length){ $('title').textContent = 'No recordings yet'; $('text').innerHTML = '<p class="empty">Ask Claude to read a document or a web page to you, and it appears here.</p>'; renderList(); return; }
-  const want = location.hash.slice(1) || local.get('last', '');
-  const q = queue(), first = q.find(r => !isSkip(r) && (pos[versionFor(r)]||0) < (byId[versionFor(r)].duration - 2)) || q[0];
-  open(byId[want] ? want : versionFor(first), false);
+  const want = resolve(location.hash.slice(1)) || resolve(local.get('last', ''));
+  const q = queue(), first = q.find(r => !isSkip(r) && !finished(versionFor(r))) || q[0];
+  open(want || versionFor(first), false);
   wire();
  })
  .catch(() => { $('title').textContent = 'Could not load the recordings'; $('text').innerHTML = '<p class="empty">tracks.json did not load. Ask Claude to publish the library again.</p>'; });
@@ -502,14 +575,36 @@ function wire(){
  use('db').then(d => {
   if (!d) return;
   db = d;
+  setTimeout(() => { linkHash = null; }, 15000);
   try {
    db.doc('state/playlist').onSnapshot(snap => {
     if (!snap.exists || (snap.metadata && snap.metadata.fromCache)) return;
     const s = snap.data();
     state = {order: [...(s.order||[])], skip: [...(s.skip||[])], pick: Object.assign({}, s.pick||{})};
     local.set('state', state);
+    reresolve();
     if (!drag) renderList();
    });
+   db.doc('state/positions').onSnapshot(snap => {
+    if (!snap.exists || (snap.metadata && snap.metadata.fromCache)) return;
+    const p = (snap.data() || {}).p || {};
+    let changed = false;
+    Object.keys(p).forEach(id => {
+     const v = p[id]; if (!Array.isArray(v) || !byId[id]) return;
+     const s = +v[0] || 0, at = +v[1] || 0;
+     if (at <= (posAt[id]||0)) return;
+     pos[id] = s; posAt[id] = at; changed = true;
+     if (id === cur && audio.paused && audio.readyState >= 1 && Math.abs(audio.currentTime - s) > 2 && s < audio.duration - 2) audio.currentTime = s;
+    });
+    if (changed){ local.set('pos', pos); local.set('posAt', posAt); reresolve(); if (!drag) renderList(); }
+   });
+   db.doc('state/widget').onSnapshot(snap => {
+    if (!snap.exists || (snap.metadata && snap.metadata.fromCache)) return;
+    const w = snap.data() || {};
+    widget = {showWaiting: !!w.showWaiting, color: COLORS.some(c => c[0] === w.color) ? w.color : 'violet'};
+    renderWidget();
+   });
+   renderWidget();
    db.collection('requests').onSnapshot(snap => {
     const next = {};
     snap.docs.forEach(d => { const x = d.data(); if (x && x.track) (next[x.track] ||= []).push({voice: String(x.voice||''), status: String(x.status||'pending')}); });

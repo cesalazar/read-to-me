@@ -13,7 +13,17 @@ a web page, or open index.html from a static server.
     rtt.py library add   <lib> --variant-of <track-id> --voice V
     rtt.py library remove <lib> <track-id>
     rtt.py library list  <lib>
+    rtt.py library begin <lib> <part.md>... --title T [--variant-of ID]
+                         [--voice V]
+    rtt.py library widget <lib> --url <library-page-url> [--playlist F]
+                          [--requests F] [--settings F] [--out data.json]
     rtt.py voices
+
+`begin` and `widget` feed the Android Home screen widget: `begin` notes a
+recording about to be made (its parts and an estimate of how long each
+takes), each `add` of the same group marks a part done, and `widget`
+writes the widget's data.json from tracks.json, that progress and the
+page's own db documents (playlist picks, requests, widget settings).
 """
 
 import datetime
@@ -32,7 +42,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RTT = os.path.join(HERE, "rtt.py")
 TEMPLATE = os.path.join(HERE, "library.html")
 MANIFEST = "tracks.json"
+PROGRESS = "progress.json"   # local to the session; never published
 SCHEMA = 1
+# Narration speaks about 16.7 characters a second at speed 1; synthesis,
+# trimming, alignment and encoding together take about this share of the
+# audio's length on a two-core sandbox, plus a fixed start-up cost.
+CHARS_PER_SECOND = 16.7
+WORK_PER_AUDIO_SECOND = 0.75
+WORK_OVERHEAD_S = 20
+WIDGET_ITEMS = 40
+WIDGET_LOG = 200
+WIDGET_COLORS = ("violet", "teal", "blue", "graphite", "wallpaper")
 
 
 # -------------------------------------------------------------- manifest ----
@@ -59,6 +79,41 @@ def save(lib, data):
         json.dump(data, f, ensure_ascii=False, indent=1)
         f.write("\n")
     os.replace(tmp, path)
+
+
+def _now_ms():
+    return int(datetime.datetime.now(datetime.timezone.utc).timestamp() * 1000)
+
+
+def load_progress(lib):
+    path = os.path.join(lib, PROGRESS)
+    if not os.path.isfile(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        return json.load(f).get("recordings", [])
+
+
+def save_progress(lib, recordings):
+    path = os.path.join(lib, PROGRESS)
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump({"recordings": recordings}, f, ensure_ascii=False, indent=1)
+    os.replace(path + ".tmp", path)
+
+
+def estimate_seconds(chars, speed=1.0):
+    """Wall-clock seconds that `library add` takes for a narration."""
+    audio = chars / CHARS_PER_SECOND / max(0.25, speed or 1.0)
+    return round(audio * WORK_PER_AUDIO_SECOND + WORK_OVERHEAD_S)
+
+
+def _mark_part_done(lib, group):
+    recs = load_progress(lib)
+    for rec in recs:
+        if rec["group"] == group and rec["done"] < len(rec["parts"]):
+            rec["done"] += 1
+            rec["start"] = _now_ms()   # the next part starts now
+            break
+    save_progress(lib, [r for r in recs if r["done"] < len(r["parts"])])
 
 
 def _install_page(lib):
@@ -301,6 +356,7 @@ def cmd_add(args):
         track["variantOf"] = root["id"]
     data["tracks"].append(track)
     save(lib, data)
+    _mark_part_done(lib, track["group"])
     print(json.dumps({"id": tid, "audio": audio_rel,
                       "duration": track["duration"],
                       "voice": voice, "speed": speed,
@@ -331,6 +387,166 @@ def cmd_list(args):
         mark = f"  (version of {t['variantOf']})" if t.get("variantOf") else ""
         print(f"{t['id']}  {t['duration']:7.1f}s  {t['voice']:<12} "
               f"x{t['speed']:<4} {t['title']}{mark}")
+    return 0
+
+
+def cmd_begin(args):
+    data = load(args.lib)
+    group, title = uuid.uuid4().hex[:10], args.title
+    voice = args.voice or _config_value("voice") or "af_heart"
+    speed = args.speed if args.speed is not None else (
+        _config_value("speed") or 1.0)
+    narrations = list(args.parts)
+    if args.variant_of:
+        root = next((t for t in data["tracks"] if t["id"] == args.variant_of),
+                    None)
+        if root is None:
+            raise SystemExit(f"error: no track {args.variant_of!r}")
+        root = next((t for t in data["tracks"]
+                     if t["id"] == root.get("variantOf")), root)
+        group, title = root.get("group") or root["id"], title or root["title"]
+        parts = [len(root["narration"])]
+    else:
+        if not narrations or not title:
+            raise SystemExit("error: give the part files and --title "
+                             "(or --variant-of)")
+        parts = []
+        for p in narrations:
+            with open(p, encoding="utf-8") as f:
+                parts.append(len(f.read()))
+    rec = {"group": group, "title": title, "voice": voice,
+           "variant": bool(args.variant_of), "start": _now_ms(), "done": 0,
+           "parts": [estimate_seconds(c, speed) for c in parts]}
+    recs = [r for r in load_progress(args.lib) if r["group"] != group]
+    save_progress(args.lib, recs + [rec])
+    print(json.dumps({"group": group, "parts": len(parts),
+                      "estimate_s": sum(rec["parts"])}))
+    return 0
+
+
+def _read_json(path, default):
+    if not path:
+        return default
+    with open(path, encoding="utf-8") as f:
+        value = json.load(f)
+    # a db document as a tool prints it: {"id", "data": {...}} or the data
+    if isinstance(value, dict) and isinstance(value.get("data"), dict):
+        value = value["data"]
+    return value
+
+
+def _ms(iso):
+    try:
+        return int(datetime.datetime.fromisoformat(iso).timestamp() * 1000)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _voice_name(voice_id):
+    return _voice_info(voice_id)["voiceName"]
+
+
+def widget_feed(data, url, playlist=None, requests=None, settings=None,
+                progress=None, now=None):
+    """The Android widget's data.json, as a dict."""
+    now = now or _now_ms()
+    tracks = data["tracks"]
+    by_id = {t["id"]: t for t in tracks}
+    pick = (playlist or {}).get("pick") or {}
+    settings = settings or {}
+    color = settings.get("color")
+    color = color if color in WIDGET_COLORS else "violet"
+
+    def version(root):
+        p = pick.get(root["id"])
+        t = by_id.get(p)
+        return t if t and (t["id"] == root["id"]
+                           or t.get("variantOf") == root["id"]) else root
+
+    groups = {}
+    for t in tracks:
+        if not t.get("variantOf"):
+            groups.setdefault(t.get("group") or t["id"], []).append(t)
+    ready = []
+    for g, roots in groups.items():
+        roots.sort(key=lambda t: (t.get("created") or "", t["title"]))
+        first = roots[0]
+        versions = [t for t in tracks
+                    if t["id"] == first["id"] or t.get("variantOf") == first["id"]]
+        versions.sort(key=lambda t: t.get("created") or "")
+        picked = version(first)
+        names = [picked.get("voiceName") or _voice_name(picked["voice"])]
+        for v in versions:
+            n = v.get("voiceName") or _voice_name(v["voice"])
+            if n not in names:
+                names.append(n)
+        title = first["title"]
+        if len(roots) > 1:
+            title = re.sub(r",?\s*part\s+\d+\s*$", "", title, flags=re.I)
+        link = "g-" + g if re.fullmatch(r"[A-Za-z0-9-]+", g) else picked["id"]
+        ready.append({
+            "state": "ready", "title": title, "voices": names,
+            "dur": round(sum(version(r)["duration"] for r in roots)),
+            "parts": len(roots), "link": link,
+            "created": max(_ms(t.get("created")) for t in tracks
+                           if (t.get("group") or t["id"]) == g)})
+    ready.sort(key=lambda x: -x["created"])
+
+    making = []
+    for rec in progress or []:
+        est = rec["parts"]
+        done = rec["done"]
+        if done >= len(est):
+            continue
+        part_end = rec["start"] + est[done] * 1000
+        end = part_end + sum(est[done + 1:]) * 1000
+        making.append({
+            "state": "recording", "title": rec["title"],
+            "voices": [_voice_name(rec["voice"])], "variant": rec["variant"],
+            "part": done + 1, "parts": len(est), "start": rec["start"],
+            "partEnd": part_end, "end": end})
+
+    waiting = []
+    if settings.get("showWaiting"):
+        busy = {(r["title"], r["voices"][0]) for r in making}
+        for q in requests or []:
+            q = q.get("data", q) if isinstance(q, dict) else {}
+            root = by_id.get(q.get("track"))
+            if q.get("status") != "pending" or not root:
+                continue
+            name = _voice_name(str(q.get("voice")))
+            if (root["title"], name) in busy:
+                continue
+            waiting.append({"state": "waiting", "title": root["title"],
+                            "voices": [name], "variant": True})
+
+    log = sorted(([_ms(t.get("created")), round(t["duration"])]
+                  for t in tracks), reverse=True)[:WIDGET_LOG]
+    return {
+        "at": datetime.datetime.fromtimestamp(now / 1000, datetime.timezone.utc)
+        .strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "library": url, "color": color,
+        "items": (making + waiting + ready)[:WIDGET_ITEMS],
+        "log": log}
+
+
+def cmd_widget(args):
+    if not re.match(r"^https://claude\.ai/", args.url):
+        raise SystemExit("error: --url must be the library's claude.ai link")
+    feed = widget_feed(load(args.lib), args.url,
+                       playlist=_read_json(args.playlist, {}),
+                       requests=_read_json(args.requests, []),
+                       settings=_read_json(args.settings, {}),
+                       progress=load_progress(args.lib))
+    text = json.dumps(feed, ensure_ascii=False, separators=(",", ":"))
+    while len(text.encode("utf-8")) > 16000 and len(feed["items"]) > 1:
+        feed["items"].pop()   # the widget takes 16 KB at most
+        feed["log"] = feed["log"][:100]
+        text = json.dumps(feed, ensure_ascii=False, separators=(",", ":"))
+    with open(args.out, "w", encoding="utf-8") as f:
+        f.write(text + "\n")
+    print(json.dumps({"out": args.out, "items": len(feed["items"]),
+                      "bytes": len(text.encode("utf-8"))}))
     return 0
 
 
@@ -385,3 +601,22 @@ def add_subparsers(sub):
     li = ls.add_parser("list", help="list tracks")
     li.add_argument("lib")
     li.set_defaults(func=cmd_list)
+
+    b = ls.add_parser("begin", help="note a recording about to be made, "
+                                    "for the widget's progress")
+    b.add_argument("lib")
+    b.add_argument("parts", nargs="*", help="the narration file of each part")
+    b.add_argument("--title")
+    b.add_argument("--variant-of", metavar="TRACK_ID")
+    b.add_argument("--voice")
+    b.add_argument("--speed", type=float)
+    b.set_defaults(func=cmd_begin)
+
+    w = ls.add_parser("widget", help="write the Android widget's data.json")
+    w.add_argument("lib")
+    w.add_argument("--url", required=True, help="the library page's link")
+    w.add_argument("--playlist", help="the db document state/playlist (JSON)")
+    w.add_argument("--requests", help="the db collection requests (JSON list)")
+    w.add_argument("--settings", help="the db document state/widget (JSON)")
+    w.add_argument("--out", default="data.json")
+    w.set_defaults(func=cmd_widget)
